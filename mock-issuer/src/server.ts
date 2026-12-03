@@ -7,7 +7,7 @@ import type { IssuerIdentity } from './identity.js'
 
 const GET_CREDENTIALS = 'network.eurosky.payments.getCredentials'
 const CHECK_ENTITLEMENT = 'network.eurosky.payments.checkEntitlement'
-const CHECK_USER_ACCESS = 'com.atproto.managedspace.checkUserAccess'
+const CHECK_ACCESS = 'com.atproto.managedspace.checkAccess'
 
 export interface MockIssuer {
   server: Server
@@ -157,34 +157,34 @@ export const createMockIssuer = (identity: IssuerIdentity): MockIssuer => {
       })
     }
 
-    // ── XRPC: managedspace checkUserAccess — the managing-app socket ──────
-    // Query per the permissioned-data branch lexicon: params
-    // space/user/access/clientId, output {authorized}, service-authed by the
-    // space authority. It was com.atproto.simplespace.checkUserAccess until the
-    // alpha's 2026-10-29 release.
-    if (req.method === 'GET' && pathname === `/xrpc/${CHECK_USER_ACCESS}`) {
+    // ── XRPC: managedspace checkAccess — the managing-app socket ──────────
+    // Query per the permissioned-data branch lexicon: params space/repo?/
+    // clientId?, output {read, write}, service-authed by the space authority.
+    // It was checkUserAccess (user/access in, {authorized} out) until the
+    // alpha's 2026-11-12 release, and com.atproto.simplespace before 2026-10-29.
+    if (req.method === 'GET' && pathname === `/xrpc/${CHECK_ACCESS}`) {
       const space = url.searchParams.get('space')
-      const user = url.searchParams.get('user')
-      // A managed space asks about reading and about writing, and says which.
-      const access = url.searchParams.get('access')
-      if (typeof space !== 'string' || !isDid(user) || !access) {
-        return xrpcError(res, 400, 'InvalidRequest', 'space (space-ref), user (DID) and access are required')
+      // Optional: a credential asked for without a delegation token reaches us
+      // naming nobody, which is a request to read the space anonymously.
+      const repo = url.searchParams.get('repo')
+      if (typeof space !== 'string') {
+        return xrpcError(res, 400, 'InvalidRequest', 'space (space-ref) is required')
       }
       const authority = spaceAuthority(space)
       if (!authority) return xrpcError(res, 400, 'InvalidRequest', 'space is not a valid space reference')
       // Only the space's own authority may ask (it calls us at credential-mint time).
-      const caller = await serviceCaller(req, CHECK_USER_ACCESS)
+      const caller = await serviceCaller(req, CHECK_ACCESS)
       if (caller !== authority) {
         return xrpcError(res, 401, 'AuthenticationRequired', 'caller is not the space authority')
       }
       // Only reading is a payments question. A subscription buys entry to a
       // creator's space, never the right to put records in it — and the
       // creator writes as the space's own authority, whom the host admits
-      // without asking anyone. An access kind we do not know is refused too.
-      if (access !== 'read') return json(res, 200, { authorized: false })
+      // without asking anyone. So `write` is always false, and nobody reads a
+      // gated space without naming who they are.
       const creator = ledger.creatorForSpace(space)
-      if (!creator) return json(res, 200, { authorized: false })
-      return json(res, 200, { authorized: ledger.active(user, creator) !== null })
+      const read = creator !== undefined && isDid(repo) && ledger.active(repo, creator) !== null
+      return json(res, 200, { read, write: false })
     }
 
     // ── Admin surface (demo-only, unauthenticated, bind to localhost) ─────

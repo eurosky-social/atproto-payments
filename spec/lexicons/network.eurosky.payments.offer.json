@@ -45,7 +45,7 @@
           },
           "gatedSpaces": {
             "type": "array",
-            "description": "Permissioned spaces this creator gates, and what opens each. A space carries no display name of its own (it is addressed by type and record key), and a space listing is scoped to the account making it — so this record is where an app learns which spaces a creator gates and what to call them. Informational: the space's own policy decides access, not this list.",
+            "description": "Permissioned spaces this creator gates, and what opens each. A space carries no display name of its own (it is addressed by type and record key), and a space listing is scoped to the account making it — so this record is where an app learns which spaces a creator gates and what to call them. It is also what a client consults when a space refuses it with SpaceNotFound, to tell a space that is for sale from one that is gone. Informational: the space's own policy decides access, not this list.",
             "items": {
               "type": "ref",
               "ref": "#gatedSpace"

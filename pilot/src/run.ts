@@ -18,7 +18,10 @@ import { createMockIssuer, type IssuerIdentity } from '@atproto-payments/mock-is
 import { readGatedRecord, requestSpaceCredential as requestCredential, resolveKemKey } from './spaces-demo.js'
 
 const MOCK_PORT = 4025
-const MOCK_URL = `http://127.0.0.1:${MOCK_PORT}`
+// A hostname, not 127.0.0.1: since the alpha's 2026-11-12 release the PDS
+// reaches a managing app through its guarded fetch, which refuses an IP host
+// even in dev mode, and reports the refusal as the app not answering.
+const MOCK_URL = `http://localhost:${MOCK_PORT}`
 const SPACE_TYPE = 'network.eurosky.payments.subscribers'
 const GATED_COLLECTION = 'network.eurosky.payments.gatedPost'
 
@@ -76,8 +79,8 @@ const main = async () => {
     keypair: issuerKeypair,
   }
   const issuer = createMockIssuer(identity)
-  await new Promise<void>((resolve) => issuer.server.listen(MOCK_PORT, '127.0.0.1', resolve))
-  // The PDS signs its checkUserAccess call with Ben's repo signing key
+  await new Promise<void>((resolve) => issuer.server.listen(MOCK_PORT, 'localhost', resolve))
+  // The PDS signs its checkAccess call with Ben's repo signing key
   // (iss = the space authority = Ben). Register it so the call verifies.
   const benSigningKey = await network.pds.ctx.actorStore.keypair(ben.did)
   issuer.registerService(ben.did, benSigningKey.did())
@@ -93,7 +96,7 @@ const main = async () => {
     // authority and needs nobody's answer. It refuses every write.
     policy: { $type: 'com.atproto.managedspace.policy', managingApp },
   })
-  const spaceUri: string = created.data.uri
+  const spaceUri: string = created.data.space
   info(`space: ${spaceUri}`)
   issuer.ledger.mapSpace(spaceUri, ben.did)
 
@@ -125,7 +128,12 @@ const main = async () => {
 
   step(6, 'Anna asks for space access BEFORE paying — the doorman phones the issuer…')
   const before = await requestSpaceCredential()
-  if (before.ok) throw new Error('expected the credential to be DENIED before payment')
+  // A refusal reads as SpaceNotFound. Anything else is the doorman failing, not
+  // saying no: since the 2026-11-12 release a managing app the PDS cannot reach
+  // is an UpstreamFailure, and a pilot that accepts any error passes on it.
+  if (before.ok || before.error !== 'SpaceNotFound') {
+    throw new Error(`expected the credential to be REFUSED before payment, got ${before.ok ? 'a credential' : `${before.error}: ${before.message}`}`)
+  }
   info(`DENIED as expected (${before.error}${before.message ? `: ${before.message}` : ''})`)
 
   step(7, 'Anna "tips" — the fake payment settles on the issuer ledger (admin API)…')
@@ -152,7 +160,9 @@ const main = async () => {
     body: JSON.stringify({ subject: anna.did, creator: ben.did }),
   })
   const lapsed = await requestSpaceCredential()
-  if (lapsed.ok) throw new Error('expected the credential to be DENIED after lapse')
+  if (lapsed.ok || lapsed.error !== 'SpaceNotFound') {
+    throw new Error(`expected the credential to be REFUSED after lapse, got ${lapsed.ok ? 'a credential' : `${lapsed.error}: ${lapsed.message}`}`)
+  }
   info(`DENIED again (${lapsed.error}) — billing truth IS access truth, no lists synced`)
 
   console.log('\n✔ pilot complete: pay → the space opens in any app; lapse → it closes.')

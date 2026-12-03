@@ -5,16 +5,10 @@
  */
 import { AtpAgent } from '@atproto/api'
 import { P256Keypair } from '@atproto/crypto'
-import {
-  MAC_HEADER,
-  RECORD_MAC_TYPE,
-  WANT_MAC_HEADER,
-  createSpaceSigHeaders,
-  encapsulate,
-  formatWantMacHeader,
-  parseMacHeader,
-  verifyRecord,
-} from '@atproto/space'
+import { RECORD_MAC_PROFILE, createSpaceSigHeaders, encapsulate, formatMacRequest, verifyRecord } from '@atproto/space'
+
+/** The branded DID string `@atproto/space` takes. */
+type DidString = `did:${string}:${string}`
 
 export type CredentialAttempt =
   | { ok: true; credential: string; key: P256Keypair }
@@ -36,9 +30,12 @@ export const createSpaceWithManagingApp = async (
     skey: opts.skey,
     // The managing app decides every reader and writer but the creator, who is
     // the space authority and needs nobody's answer. It refuses every write.
+    // A `did#service` reference since the 2026-11-12 release; a bare DID is
+    // refused.
     policy: { $type: 'com.atproto.managedspace.policy', managingApp: opts.managingApp },
   })
-  return created.data.uri
+  // `space` since the 2026-11-12 release (`uri` before).
+  return created.data.space
 }
 
 export const writeGatedPost = async (
@@ -70,8 +67,10 @@ export const writeGatedPost = async (
  * The doorman transaction: delegation token → space credential.
  *
  * Since the alpha's 2026-10-22 release everything travels in the body. The
- * credential is bound to a fresh P-256 key we name as `credentialKid`, and
- * every later request that uses it is signed with that key.
+ * credential is bound to a fresh P-256 key we name as `credentialKey`, and
+ * every later request that uses it is signed with that key. The method was
+ * getSpaceCredential, and the field `credentialKid`, until the 2026-11-12
+ * release. No `notify`: the pilot reads once and needs no update stream.
  */
 export const requestSpaceCredential = async (
   agent: AtpAgent,
@@ -80,10 +79,10 @@ export const requestSpaceCredential = async (
 ): Promise<CredentialAttempt> => {
   const delegation = await agent.com.atproto.space.getDelegationToken({ space: space as never })
   const key = await P256Keypair.create()
-  const res = await fetch(`${pdsUrl}/xrpc/com.atproto.space.getSpaceCredential`, {
+  const res = await fetch(`${pdsUrl}/xrpc/com.atproto.space.authorizeSpaceSync`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ space, credentialKid: key.did(), delegationToken: delegation.data.token }),
+    body: JSON.stringify({ space, credentialKey: key.did(), delegationToken: delegation.data.token }),
   })
   const body = (await res.json()) as Record<string, unknown>
   if (!res.ok) {
@@ -93,11 +92,14 @@ export const requestSpaceCredential = async (
 }
 
 /** The credential presented to the repo being read, signed by the key it is bound to. */
-const credentialHeaders = (key: P256Keypair, credential: string, repo: string) =>
-  createSpaceSigHeaders(key, {
-    authorization: `Atproto-Space-Credential ${credential}`,
-    audience: repo as `did:${string}:${string}`,
-  })
+const credentialHeaders = async (key: P256Keypair, credential: string, repo: string) =>
+  (
+    await createSpaceSigHeaders({
+      authorization: `Atproto-Space-Credential ${credential}`,
+      audience: repo as DidString,
+      keypair: key,
+    })
+  ).headers
 
 /**
  * The author's `#atproto_kem` key, as a did:key. A repo host authenticates a
@@ -126,10 +128,13 @@ export const resolveKemKey = async (did: string, plcUrl = 'https://plc.directory
 }
 
 /**
- * One gated record, verified. getRecord is MAC-bearing: the request carries a
- * key share for a fresh shared secret, and the record is accepted only if the
- * MAC the host returns covers exactly the URI we asked for and the CID its
- * value encodes to.
+ * One gated record, verified. getRecord is MAC-bearing: the request asks for
+ * a MAC in `Accept-Signature`, naming a key share for a fresh shared secret,
+ * and the record is accepted only if the HTTP message signature the host
+ * returns covers an `Atproto-Space-Record` header naming exactly the URI we
+ * asked for and the CID its value encodes to. Until the 2026-11-12 release
+ * this was the `Atproto-Space-Want-Mac` / `Atproto-Space-Mac` header pair, with
+ * a secret derived differently; the two formats do not interoperate.
  */
 export const readGatedRecord = async (
   pdsUrl: string,
@@ -148,21 +153,24 @@ export const readGatedRecord = async (
   url.searchParams.set('repo', opts.repo)
   url.searchParams.set('collection', opts.collection)
   url.searchParams.set('rkey', opts.rkey)
-  const { keyShare, sharedSecret } = await encapsulate(opts.kemKey)
+  // A fresh secret for every request, retries included.
+  const encapsulation = await encapsulate(opts.kemKey as DidString)
   const res = await fetch(url, {
     headers: {
       ...(await credentialHeaders(opts.key, opts.credential, opts.repo)),
-      [WANT_MAC_HEADER]: formatWantMacHeader(RECORD_MAC_TYPE, keyShare),
+      'accept-signature': formatMacRequest(RECORD_MAC_PROFILE, encapsulation.keyShare),
     },
   })
   const body = (await res.json()) as Record<string, unknown>
   if (!res.ok) throw new Error(`getRecord failed: ${JSON.stringify(body)}`)
 
   const uri = `${opts.space}/${opts.repo}/${opts.collection}/${opts.rkey}`
-  const mac = parseMacHeader(res.headers.get(MAC_HEADER) ?? undefined, RECORD_MAC_TYPE)
   const record = body as { uri: string; cid: string; value: never }
-  if (!(await verifyRecord(record, { uri, sharedSecret, mac }))) {
-    throw new Error(`getRecord returned a record its MAC does not vouch for: ${record.uri}`)
+  try {
+    // Throws, rather than answering false, since the 2026-11-12 release.
+    await verifyRecord(record, { ...encapsulation, headers: res.headers, uri: uri as never })
+  } catch (err) {
+    throw new Error(`getRecord returned a record its MAC does not vouch for: ${record.uri} (${String(err)})`)
   }
   return body
 }

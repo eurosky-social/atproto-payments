@@ -1,0 +1,98 @@
+{
+  "lexicon": 1,
+  "id": "network.eurosky.payments.authSupporter",
+  "defs": {
+    "main": {
+      "type": "permission-set",
+      "title": "Open what you pay for",
+      "detail": "Read posts that creators keep for their paying supporters. A creator's space lets you in only while you support them. Nothing here can write anywhere.",
+      "description": "Lets a supporter's app read gated posts in the spaces creators keep for paying supporters; each space's policy decides who gets in.",
+      "permissions": [
+        {
+          "type": "permission",
+          "resource": "space",
+          "spaceType": "network.eurosky.payments.posts",
+          "authority": "*",
+          "action": [
+            "read"
+          ],
+          "collection": [
+            "network.eurosky.payments.gatedPost"
+          ]
+        },
+        {
+          "type": "permission",
+          "resource": "space",
+          "spaceType": "network.eurosky.payments.photos",
+          "authority": "*",
+          "action": [
+            "read"
+          ],
+          "collection": [
+            "network.eurosky.payments.gatedPost"
+          ]
+        },
+        {
+          "type": "permission",
+          "resource": "space",
+          "spaceType": "network.eurosky.payments.video",
+          "authority": "*",
+          "action": [
+            "read"
+          ],
+          "collection": [
+            "network.eurosky.payments.gatedPost"
+          ]
+        },
+        {
+          "type": "permission",
+          "resource": "space",
+          "spaceType": "network.eurosky.payments.audio",
+          "authority": "*",
+          "action": [
+            "read"
+          ],
+          "collection": [
+            "network.eurosky.payments.gatedPost"
+          ]
+        },
+        {
+          "type": "permission",
+          "resource": "space",
+          "spaceType": "network.eurosky.payments.writing",
+          "authority": "*",
+          "action": [
+            "read"
+          ],
+          "collection": [
+            "network.eurosky.payments.gatedPost"
+          ]
+        },
+        {
+          "type": "permission",
+          "resource": "space",
+          "spaceType": "network.eurosky.payments.files",
+          "authority": "*",
+          "action": [
+            "read"
+          ],
+          "collection": [
+            "network.eurosky.payments.gatedPost"
+          ]
+        },
+        {
+          "type": "permission",
+          "resource": "space",
+          "spaceType": "network.eurosky.payments.subscribers",
+          "authority": "*",
+          "action": [
+            "read"
+          ],
+          "collection": [
+            "network.eurosky.payments.gatedPost"
+          ]
+        }
+      ]
+    }
+  }
+}
