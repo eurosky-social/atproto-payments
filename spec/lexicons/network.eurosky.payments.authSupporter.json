@@ -5,8 +5,8 @@
     "main": {
       "type": "permission-set",
       "title": "Open what you pay for",
-      "detail": "Read posts that creators keep for their paying supporters. A creator's space lets you in only while you support them. Nothing here can write anywhere.",
-      "description": "Lets a supporter's app read gated posts in the spaces creators keep for paying supporters; each space's policy decides who gets in.",
+      "detail": "Read posts that creators keep for their paying supporters, and ask the services you pay through which memberships you hold. A creator's space lets you in only while you support them. Nothing here can write anywhere.",
+      "description": "Lets a supporter's app read gated posts in the spaces creators keep for paying supporters, and ask any issuer for the supporter's own membership cards and standing; each space's policy decides who gets in.",
       "permissions": [
         {
           "type": "permission",
@@ -91,6 +91,15 @@
           "collection": [
             "network.eurosky.payments.gatedPost"
           ]
+        },
+        {
+          "type": "permission",
+          "resource": "rpc",
+          "lxm": [
+            "network.eurosky.payments.getCredentials",
+            "network.eurosky.payments.checkEntitlement"
+          ],
+          "aud": "*"
         }
       ]
     }
