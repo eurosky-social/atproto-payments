@@ -40,7 +40,7 @@ curl -s "$BASE/xrpc/network.eurosky.payments.checkEntitlement?subject=$ANNA&crea
 
 # 5. Spaces: gate Ben's subscriber space on the ledger
 curl -s -X POST $BASE/admin/spaces \
-  -d "{\"space\":\"at://$BEN/space/network.eurosky.payments.subscribers/self\",\"creator\":\"$BEN\"}"
+  -d "{\"space\":\"at:space/$BEN/network.eurosky.payments.subscribers/self\",\"creator\":\"$BEN\"}"
 #    (the space authority then calls GET /xrpc/com.atproto.managedspace.checkAccess
 #     with inter-service auth; see tests/server.test.ts for the exact shape)
 

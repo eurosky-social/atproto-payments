@@ -10,7 +10,7 @@ runs the whole story in ~15 seconds, locally, no external services:
 
 1. Boots a local PLC + spaces-enabled PDS (`@atproto/dev-env@alpha`, in-process).
 2. Registers the issuer on the local PLC — a `did:plc` with a `#payments_issuer` service entry pointing at the mock issuer, and a `#payments_attest` verification method (the same identity shape a production issuer would publish).
-3. Ben creates `at://…/space/network.eurosky.payments.subscribers/self` under a `managedspace` policy → the issuer, and writes a subscriber-only post into it — as the space authority he is admitted without the issuer being asked, which is just as well: it refuses every write.
+3. Ben creates `at:space/…/network.eurosky.payments.subscribers/self` under a `managedspace` policy → the issuer, and writes a subscriber-only post into it — as the space authority he is admitted without the issuer being asked, which is just as well: it refuses every write.
 4. Anna requests access (delegation token → a space credential bound to a key only she holds): **denied** — the PDS called `checkAccess`, the ledger said no (`SpaceNotFound`: a refused reader is told the space does not exist). Any other error is a failure, not a refusal: a managing app the PDS cannot reach is an `UpstreamFailure`, and the run stops on it.
 5. A fake tip settles on the issuer's admin API.
 6. Anna requests again: **credential minted**; she reads Ben's gated post with it, signing the request with her key.

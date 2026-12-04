@@ -5,7 +5,7 @@ export interface EntitlementContext {
   /** Tier id from the creator's offer record. */
   tier: string
   /**
-   * Space URI a tier unlocks (`at://{spaceDid}/space/{spaceType}/{skey}`).
+   * Space a tier unlocks (`at:space/{spaceDid}/{spaceType}/{skey}`).
    * Reserved for the Spaces integration (SPEC §10); absent in v1 credentials.
    */
   space?: string
@@ -95,7 +95,7 @@ export interface OfferTier {
 
 /** One gated space, and what opens it. SPEC §2, §2.1. */
 export interface GatedSpace {
-  /** `at://{authority}/space/{spaceType}/{recordKey}`. */
+  /** `at:space/{authority}/{spaceType}/{recordKey}`. */
   space: string
   name: string
   description?: string

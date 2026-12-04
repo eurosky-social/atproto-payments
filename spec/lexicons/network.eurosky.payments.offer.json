@@ -165,7 +165,7 @@
       "properties": {
         "space": {
           "type": "string",
-          "description": "Space reference: at://{authority}/space/{spaceType}/{recordKey}.",
+          "description": "Space reference: at:space/{authority}/{spaceType}/{recordKey}. Offers published before 2026-11-24 carry the earlier at://{authority}/space/{spaceType}/{recordKey}, which names the same space; send only the at:space/ form to a space host.",
           "maxLength": 512
         },
         "name": {

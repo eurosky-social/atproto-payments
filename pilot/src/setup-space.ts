@@ -32,7 +32,7 @@ const main = async () => {
   }).catch(async (err: unknown) => {
     // Space may already exist from an earlier run — reuse it.
     if (String(err).includes('SpaceAlreadyExists')) {
-      return `at://${did}/space/${SPACE_TYPE}/${SKEY}`
+      return `at:space/${did}/${SPACE_TYPE}/${SKEY}`
     }
     throw err
   })

@@ -236,7 +236,7 @@ Amounts, receipts, and payment history never appear on the protocol — they sta
 "ctx": {
   "creator": "did:plc:benexamplecreatorxyz4kq2",
   "tier": "gold",
-  "space": "at://did:plc:benexamplecreatorxyz4kq2/space/publication/subscribers"
+  "space": "at:space/did:plc:benexamplecreatorxyz4kq2/publication/subscribers"
 }
 ```
 

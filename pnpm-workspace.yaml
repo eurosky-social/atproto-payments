@@ -11,83 +11,60 @@ allowBuilds:
   sharp: true
 
 minimumReleaseAgeExclude:
-  - '@atproto-labs/did-resolver@0.0.0-spaces-alpha-20261113224550'
-  - '@atproto-labs/fetch-node@0.0.0-spaces-alpha-20261113224550'
-  - '@atproto-labs/handle-resolver-node@0.0.0-spaces-alpha-20261113224550'
-  - '@atproto-labs/handle-resolver@0.0.0-spaces-alpha-20261113224550'
-  - '@atproto-labs/opentelemetry-node@0.0.0-spaces-alpha-20261113224550'
-  - '@atproto-labs/xrpc-utils@0.0.0-spaces-alpha-20261113224550'
-  - '@atproto/api@0.0.0-spaces-alpha-20261113224550'
-  - '@atproto/aws@0.0.0-spaces-alpha-20261113224550'
-  - '@atproto/bsky@0.0.0-spaces-alpha-20261113224550'
-  - '@atproto/car@0.0.0-spaces-alpha-20261113224550'
-  - '@atproto/common-web@0.0.0-spaces-alpha-20261113224550'
-  - '@atproto/common@0.0.0-spaces-alpha-20261113224550'
-  - '@atproto/crypto@0.0.0-spaces-alpha-20261113224550'
-  - '@atproto/dev-env@0.0.0-spaces-alpha-20261113224550'
-  - '@atproto/did@0.0.0-spaces-alpha-20261113224550'
-  - '@atproto/identity@0.0.0-spaces-alpha-20261113224550'
-  - '@atproto/lex-cbor@0.0.0-spaces-alpha-20261113224550'
-  - '@atproto/lex-data@0.0.0-spaces-alpha-20261113224550'
-  - '@atproto/lex-json@0.0.0-spaces-alpha-20261113224550'
-  - '@atproto/lexicon@0.0.0-spaces-alpha-20261113224550'
-  - '@atproto/oauth-provider-api@0.0.0-spaces-alpha-20261113224550'
-  - '@atproto/oauth-provider-ui@0.0.0-spaces-alpha-20261113224550'
-  - '@atproto/oauth-provider@0.0.0-spaces-alpha-20261113224550'
-  - '@atproto/oauth-scopes@0.0.0-spaces-alpha-20261113224550'
-  - '@atproto/oauth-types@0.0.0-spaces-alpha-20261113224550'
-  - '@atproto/ozone@0.0.0-spaces-alpha-20261113224550'
-  - '@atproto/pds@0.0.0-spaces-alpha-20261113224550'
-  - '@atproto/repo@0.0.0-spaces-alpha-20261113224550'
-  - '@atproto/space@0.0.0-spaces-alpha-20261113224550'
-  - '@atproto/sync@0.0.0-spaces-alpha-20261113224550'
-  - '@atproto/syntax@0.0.0-spaces-alpha-20261113224550'
-  - '@atproto/xrpc-server@0.0.0-spaces-alpha-20261113224550'
-  - '@atproto/xrpc@0.0.0-spaces-alpha-20261113224550'
-  - '@atproto/lex-builder@0.0.0-spaces-alpha-20261113224550'
-  - '@atproto/lex-client@0.0.0-spaces-alpha-20261113224550'
-  - '@atproto/lex-document@0.0.0-spaces-alpha-20261113224550'
-  - '@atproto/lex-installer@0.0.0-spaces-alpha-20261113224550'
-  - '@atproto/lex-resolver@0.0.0-spaces-alpha-20261113224550'
-  - '@atproto/lex-schema@0.0.0-spaces-alpha-20261113224550'
-  - '@atproto/lex@0.0.0-spaces-alpha-20261113224550'
-  - '@atproto/lex-space@0.0.0-spaces-alpha-20261113224550'
-  - '@atproto/star@0.0.0-spaces-alpha-20261113224550'
-  - '@atproto-labs/identity-resolver@0.0.0-spaces-alpha-20261113224550'
-  - '@atproto/bsync@0.0.0-spaces-alpha-20261113224550'
-  - '@atproto/jwk-jose@0.0.0-spaces-alpha-20261113224550'
-  - '@atproto/jwk@0.0.0-spaces-alpha-20261113224550'
-  - '@atproto/lex-password-session@0.0.0-spaces-alpha-20261113224550'
-  - '@atproto/lex-rpc@0.0.0-spaces-alpha-20261113224550'
-  - '@atproto/oauth-resolver@0.0.0-spaces-alpha-20261113224550'
-  - '@atproto/ws-client@0.0.0-spaces-alpha-20261113224550'
+  - '@atproto-labs/did-resolver@0.0.0-spaces-alpha-20261124235736'
+  - '@atproto-labs/fetch-node@0.0.0-spaces-alpha-20261124235736'
+  - '@atproto-labs/handle-resolver-node@0.0.0-spaces-alpha-20261124235736'
+  - '@atproto-labs/handle-resolver@0.0.0-spaces-alpha-20261124235736'
+  - '@atproto-labs/opentelemetry-node@0.0.0-spaces-alpha-20261124235736'
+  - '@atproto-labs/xrpc-utils@0.0.0-spaces-alpha-20261124235736'
+  - '@atproto/api@0.0.0-spaces-alpha-20261124235736'
+  - '@atproto/aws@0.0.0-spaces-alpha-20261124235736'
+  - '@atproto/bsky@0.0.0-spaces-alpha-20261124235736'
+  - '@atproto/car@0.0.0-spaces-alpha-20261124235736'
+  - '@atproto/common-web@0.0.0-spaces-alpha-20261124235736'
+  - '@atproto/common@0.0.0-spaces-alpha-20261124235736'
+  - '@atproto/crypto@0.0.0-spaces-alpha-20261124235736'
+  - '@atproto/dev-env@0.0.0-spaces-alpha-20261124235736'
+  - '@atproto/did@0.0.0-spaces-alpha-20261124235736'
+  - '@atproto/identity@0.0.0-spaces-alpha-20261124235736'
+  - '@atproto/lex-cbor@0.0.0-spaces-alpha-20261124235736'
+  - '@atproto/lex-data@0.0.0-spaces-alpha-20261124235736'
+  - '@atproto/lex-json@0.0.0-spaces-alpha-20261124235736'
+  - '@atproto/lexicon@0.0.0-spaces-alpha-20261124235736'
+  - '@atproto/oauth-provider-api@0.0.0-spaces-alpha-20261124235736'
+  - '@atproto/oauth-provider-ui@0.0.0-spaces-alpha-20261124235736'
+  - '@atproto/oauth-provider@0.0.0-spaces-alpha-20261124235736'
+  - '@atproto/oauth-scopes@0.0.0-spaces-alpha-20261124235736'
+  - '@atproto/oauth-types@0.0.0-spaces-alpha-20261124235736'
+  - '@atproto/ozone@0.0.0-spaces-alpha-20261124235736'
+  - '@atproto/pds@0.0.0-spaces-alpha-20261124235736'
+  - '@atproto/repo@0.0.0-spaces-alpha-20261124235736'
+  - '@atproto/space@0.0.0-spaces-alpha-20261124235736'
+  - '@atproto/sync@0.0.0-spaces-alpha-20261124235736'
+  - '@atproto/syntax@0.0.0-spaces-alpha-20261124235736'
+  - '@atproto/xrpc-server@0.0.0-spaces-alpha-20261124235736'
+  - '@atproto/xrpc@0.0.0-spaces-alpha-20261124235736'
+  - '@atproto/lex-builder@0.0.0-spaces-alpha-20261124235736'
+  - '@atproto/lex-client@0.0.0-spaces-alpha-20261124235736'
+  - '@atproto/lex-document@0.0.0-spaces-alpha-20261124235736'
+  - '@atproto/lex-installer@0.0.0-spaces-alpha-20261124235736'
+  - '@atproto/lex-resolver@0.0.0-spaces-alpha-20261124235736'
+  - '@atproto/lex-schema@0.0.0-spaces-alpha-20261124235736'
+  - '@atproto/lex@0.0.0-spaces-alpha-20261124235736'
+  - '@atproto/lex-space@0.0.0-spaces-alpha-20261124235736'
+  - '@atproto/star@0.0.0-spaces-alpha-20261124235736'
+  - '@atproto-labs/identity-resolver@0.0.0-spaces-alpha-20261124235736'
+  - '@atproto/bsync@0.0.0-spaces-alpha-20261124235736'
+  - '@atproto/jwk-jose@0.0.0-spaces-alpha-20261124235736'
+  - '@atproto/jwk@0.0.0-spaces-alpha-20261124235736'
+  - '@atproto/lex-password-session@0.0.0-spaces-alpha-20261124235736'
+  - '@atproto/lex-rpc@0.0.0-spaces-alpha-20261124235736'
+  - '@atproto/oauth-resolver@0.0.0-spaces-alpha-20261124235736'
+  - '@atproto/ws-client@0.0.0-spaces-alpha-20261124235736'
 
-# The spaces-alpha snapshots reference @atproto/lex* packages whose stable
-# publishes carry unrewritten workspace:* deps, so the whole family is pinned
-# here (the official bulletin sample uses the `alpha` dist-tag for this).
-#
-# **Pinned to the exact snapshot, not to `alpha`.** A floating tag re-resolves
-# only for packages pnpm has no lock entry for: bumping the pilot to the
-# 2026-09-10 snapshot left every already-locked `alpha` override on the
-# 2026-08-18 one and pulled the new ones forward, so `@atproto/pds` imported a
-# `@atproto/lex` that no longer had what it asked for and the pilot died at
-# startup on `does not provide an export named 'walk'`. One version string for
-# the family and for pilot/package.json keeps the tree coherent.
-#
-# The family also grows with the alpha: the 2026-09-10 snapshot added lex-cbor,
-# lex-data and lex-json, and install fails on the first one left out
-# ("@atproto/lex-data@workspace:*" is in the dependencies but no package named
-# … is present in the workspace). When a bump fails that way, the missing name
-# is in the error — add it here.
-overrides:
-  "@atproto/lex": 0.0.0-spaces-alpha-20261113224550
-  "@atproto/lex-builder": 0.0.0-spaces-alpha-20261113224550
-  "@atproto/lex-cbor": 0.0.0-spaces-alpha-20261113224550
-  "@atproto/lex-cli": 0.0.0-spaces-alpha-20261113224550
-  "@atproto/lex-client": 0.0.0-spaces-alpha-20261113224550
-  "@atproto/lex-data": 0.0.0-spaces-alpha-20261113224550
-  "@atproto/lex-document": 0.0.0-spaces-alpha-20261113224550
-  "@atproto/lex-installer": 0.0.0-spaces-alpha-20261113224550
-  "@atproto/lex-json": 0.0.0-spaces-alpha-20261113224550
-  "@atproto/lex-resolver": 0.0.0-spaces-alpha-20261113224550
-  "@atproto/lex-schema": 0.0.0-spaces-alpha-20261113224550
+# No `overrides` since the 2026-11-24 snapshot: the alpha packages now depend
+# on each other at exact versions, so the @atproto/lex* family no longer needs
+# pinning here (the pilot runs end to end without them, 2026-12-03). Keep one
+# exact snapshot string in pilot/package.json and atmopay-client/package.json,
+# never the floating `alpha` tag: a tag re-resolves only what the lockfile does
+# not already hold, and a mixed tree once killed the pilot at startup.

@@ -11,7 +11,7 @@ import { createIdentity, createMockIssuer, type MockIssuer } from '../src/index.
 const ANNA = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa'
 const BEN = 'did:plc:bbbbbbbbbbbbbbbbbbbbbbbb'
 const FEEDGEN = 'did:web:feed.example.com'
-const SPACE = `at://${BEN}/space/network.eurosky.payments.subscribers/self`
+const SPACE = `at:space/${BEN}/network.eurosky.payments.subscribers/self`
 
 let issuer: MockIssuer
 let base: string
@@ -243,10 +243,19 @@ describe('checkAccess — the Spaces managing-app socket', () => {
   })
 
   it('denies unknown spaces without leaking why', async () => {
-    const unknownSpace = `at://${BEN}/space/network.eurosky.payments.subscribers/other`
+    const unknownSpace = `at:space/${BEN}/network.eurosky.payments.subscribers/other`
     const jwt = await serviceJwt(authorityKey, BEN, issuer.identity.did, LXM)
     const { body } = await get(path(unknownSpace), jwt)
     expect(body).toEqual({ read: false, write: false })
+  })
+
+  // What hosts sent before the spaces alpha's 2026-11-24 release. No current
+  // host sends it, and none would accept a credential minted for it.
+  it('refuses a space named the earlier way', async () => {
+    await post('/admin/spaces', { space: SPACE, creator: BEN })
+    const jwt = await serviceJwt(authorityKey, BEN, issuer.identity.did, LXM)
+    const { status } = await get(path(`at://${BEN}/space/network.eurosky.payments.subscribers/self`), jwt)
+    expect(status).toBe(400)
   })
 })
 

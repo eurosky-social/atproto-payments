@@ -43,9 +43,13 @@ const readBody = async (req: IncomingMessage): Promise<Record<string, unknown>> 
 
 const isDid = (s: unknown): s is string => typeof s === 'string' && s.startsWith('did:') && s.length > 8
 
-/** Authority DID of a space URI: at://{spaceDid}/space/{spaceType}/{skey} */
+/**
+ * Authority DID of a space: at:space/{spaceDid}/{spaceType}/{skey}. Hosts send
+ * nothing else since the spaces alpha's 2026-11-24 release, so the earlier
+ * at://{spaceDid}/space/… is refused like any other malformed space.
+ */
 const spaceAuthority = (space: string): string | null => {
-  const m = /^at:\/\/([^/]+)\/space\/[^/]+\/[^/]+$/.exec(space)
+  const m = /^at:space\/(did:[a-z]+:[^/]+)\/[^/]+\/[^/]+$/.exec(space)
   return m ? m[1] : null
 }
 

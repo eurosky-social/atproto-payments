@@ -15,7 +15,7 @@ import {
 import type { AppShare, GatedSpace, OfferRecord } from '../src/types.js'
 
 const PHOTOS: GatedSpace = {
-  space: 'at://did:plc:creator/space/blue.flashes.gallery/3k2',
+  space: 'at:space/did:plc:creator/blue.flashes.gallery/3k2',
   name: 'Photos',
   contentTypes: ['blue.flashes.photo', 'app.bsky.feed.post'],
 }
@@ -41,10 +41,10 @@ describe('coverage (SPEC §2.1)', () => {
 
   it('treats an absent declaration as unknown, not empty', () => {
     // Omitting contentTypes must degrade to pre-§2.1 behaviour: offer it.
-    const c = coverageFor({ space: 'at://x/space/y/z', name: 'Unknown' }, [])
+    const c = coverageFor({ space: 'at:space/did:plc:x/y.z.w/z', name: 'Unknown' }, [])
     expect(c.undeclared).toBe(true)
     expect(c.ratio).toBe(1)
-    expect(shouldOffer({ space: 'at://x/space/y/z', name: 'Unknown' }, [])).toBe(true)
+    expect(shouldOffer({ space: 'at:space/did:plc:x/y.z.w/z', name: 'Unknown' }, [])).toBe(true)
   })
 
   it('does not let duplicate declared types skew the ratio', () => {
