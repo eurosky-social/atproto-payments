@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import type { Keypair } from '@atproto/crypto'
 import { AttestError } from './errors.js'
 import { decodeCompact, signCompact, verifyCompact, type SupportedAlg } from './jws.js'
+import { isRecordKey } from './product.js'
 import type { EntitlementClaims, EntitlementContext, VerifierDeps } from './types.js'
 
 export const ENT_TYP = 'ent+jwt'
@@ -21,6 +22,24 @@ const didOfKid = (kid: string): string => {
 
 const isDid = (s: unknown): s is string => typeof s === 'string' && s.startsWith('did:') && s.length > 8
 
+/**
+ * The rules `ctx` must meet beyond its creator (SPEC §3.1): exactly one of
+ * `tier` and `product`, the tier a non-empty id of at most 64 characters, the
+ * product a record key. Returns why not, or null when it is well formed.
+ */
+const ctxProblem = (ctx: { tier?: unknown; product?: unknown }): string | null => {
+  if ((ctx.tier === undefined) === (ctx.product === undefined)) {
+    return 'ctx must carry exactly one of tier and product'
+  }
+  if (ctx.tier !== undefined && (typeof ctx.tier !== 'string' || ctx.tier.length === 0 || ctx.tier.length > 64)) {
+    return 'ctx.tier must be a non-empty string of at most 64 chars'
+  }
+  if (ctx.product !== undefined && !isRecordKey(ctx.product)) {
+    return 'ctx.product must be a record key'
+  }
+  return null
+}
+
 export interface CreateCredentialInput {
   /** Signer for the issuer's verification method named by `kid`. */
   signer: Keypair
@@ -31,21 +50,29 @@ export interface CreateCredentialInput {
   ctx: EntitlementContext
   /** Requested lifetime in seconds. Capped at 7 days. Default: 7 days. */
   ttlSeconds?: number
-  /** End of the currently paid period. `exp` never exceeds it. */
+  /**
+   * End of the currently paid period. `exp` never exceeds it. A product has
+   * none (SPEC §3.1), so a product card refuses one.
+   */
   periodEnd?: Date
   now?: Date
   jti?: string
 }
 
-/** Mint an entitlement credential ("membership card"). SPEC §3. */
+/**
+ * Mint an entitlement credential (SPEC §3): a membership card for
+ * `ctx: {creator, tier}`, or a product card for `ctx: {creator, product}`.
+ */
 export const createEntitlementCredential = async (input: CreateCredentialInput): Promise<string> => {
   const { signer, kid, sub, ctx } = input
   const iss = didOfKid(kid)
   if (!isDid(iss)) throw new AttestError('INVALID_CLAIMS', 'kid must begin with the issuer DID')
   if (!isDid(sub)) throw new AttestError('INVALID_CLAIMS', 'sub must be a DID')
   if (!isDid(ctx.creator)) throw new AttestError('INVALID_CLAIMS', 'ctx.creator must be a DID')
-  if (typeof ctx.tier !== 'string' || ctx.tier.length === 0 || ctx.tier.length > 64) {
-    throw new AttestError('INVALID_CLAIMS', 'ctx.tier must be a non-empty string of at most 64 chars')
+  const problem = ctxProblem(ctx)
+  if (problem) throw new AttestError('INVALID_CLAIMS', problem)
+  if (ctx.product !== undefined && input.periodEnd) {
+    throw new AttestError('INVALID_CLAIMS', 'a product has no paid period: its cards are capped at 7 days alone')
   }
   const ttl = input.ttlSeconds ?? MAX_TTL_SECONDS
   if (!Number.isInteger(ttl) || ttl <= 0 || ttl > MAX_TTL_SECONDS) {
@@ -64,7 +91,11 @@ export const createEntitlementCredential = async (input: CreateCredentialInput):
   const claims: EntitlementClaims = {
     iss,
     sub,
-    ctx: { creator: ctx.creator, tier: ctx.tier, ...(ctx.space ? { space: ctx.space } : {}) },
+    ctx: {
+      creator: ctx.creator,
+      ...(ctx.product !== undefined ? { product: ctx.product } : { tier: ctx.tier }),
+      ...(ctx.space ? { space: ctx.space } : {}),
+    } as EntitlementContext,
     iat,
     exp,
     jti: input.jti ?? randomBytes(16).toString('hex'),
@@ -79,9 +110,11 @@ export const createEntitlementCredential = async (input: CreateCredentialInput):
 const parseClaims = (payload: Record<string, unknown>): EntitlementClaims => {
   const { iss, sub, ctx, iat, exp, jti } = payload as Partial<EntitlementClaims>
   if (!isDid(iss) || !isDid(sub)) throw new AttestError('INVALID_CLAIMS', 'iss and sub must be DIDs')
-  if (typeof ctx !== 'object' || ctx === null || !isDid(ctx.creator) || typeof ctx.tier !== 'string') {
-    throw new AttestError('INVALID_CLAIMS', 'ctx must carry creator (DID) and tier')
+  if (typeof ctx !== 'object' || ctx === null || !isDid(ctx.creator)) {
+    throw new AttestError('INVALID_CLAIMS', 'ctx must carry creator (DID)')
   }
+  const problem = ctxProblem(ctx)
+  if (problem) throw new AttestError('INVALID_CLAIMS', problem)
   if (!Number.isInteger(iat) || !Number.isInteger(exp) || typeof jti !== 'string' || jti.length === 0) {
     throw new AttestError('INVALID_CLAIMS', 'iat, exp, jti are required')
   }
@@ -89,7 +122,8 @@ const parseClaims = (payload: Record<string, unknown>): EntitlementClaims => {
 }
 
 /**
- * Verify a presented entitlement credential. SPEC §6 steps 1–4 and 6.
+ * Verify a presented entitlement credential. SPEC §6 steps 1–4 and 6: for a
+ * product card, step 6 checks that the creator's product record names `iss`.
  *
  * Step 5 (subject binding) is deliberately NOT part of this function because
  * it needs the caller's authentication context: call `assertSubjectBinding`
@@ -139,7 +173,23 @@ export const verifyEntitlementCredential = async (
     throw new AttestError('ISSUER_NOT_AUTHORIZED', `${claims.iss} is not in the creator's authorizedIssuers`)
   }
 
-  // 6. Hand the caller the claims; tier→perk mapping is theirs.
+  // 6. A product card grants what the creator's product record under that key
+  //    sells, and only from the issuer that record names. On a miss, refetch
+  //    once uncached before rejecting, as for the offer: the creator may just
+  //    have written the product or moved it to this issuer (SPEC §7).
+  if (claims.ctx.product !== undefined) {
+    const { creator, product: rkey } = claims.ctx
+    let product = await deps.getProduct(creator, rkey)
+    if (!product || product.issuer !== claims.iss) {
+      product = await deps.getProduct(creator, rkey, { noCache: true })
+    }
+    if (!product) throw new AttestError('PRODUCT_NOT_FOUND', `creator has no product record ${rkey}`)
+    if (product.issuer !== claims.iss) {
+      throw new AttestError('ISSUER_NOT_AUTHORIZED', `product ${rkey} is sold by ${product.issuer}, not ${claims.iss}`)
+    }
+  }
+
+  // Hand the caller the claims; what a tier or a product opens is theirs to map.
   return claims
 }
 

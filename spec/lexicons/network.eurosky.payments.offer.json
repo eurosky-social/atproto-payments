@@ -16,12 +16,11 @@
         "properties": {
           "tiers": {
             "type": "array",
-            "description": "The support tiers this creator offers.",
+            "description": "The support tiers this creator offers. Empty for a creator who sells only products (network.eurosky.payments.product), whose offer still names the issuers they trust.",
             "items": {
               "type": "ref",
               "ref": "#tier"
             },
-            "minLength": 1,
             "maxLength": 20
           },
           "authorizedIssuers": {

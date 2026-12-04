@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { P256Keypair, Secp256k1Keypair } from '@atproto/crypto'
+import { signCompact } from '../src/jws.js'
 import {
   AttestError,
   MAX_TTL_SECONDS,
@@ -10,6 +11,7 @@ import {
   verifyEntitlementCredential,
   verifyVoucher,
   type OfferRecord,
+  type ProductRecord,
   type VerifierDeps,
 } from '../src/index.js'
 
@@ -25,9 +27,25 @@ const offerFor = (issuers: string[]): OfferRecord => ({
   createdAt: '2026-08-01T00:00:00.000Z',
 })
 
-const depsFor = (didKey: string, offer: OfferRecord | null): VerifierDeps => ({
+const TOUR = 'com.example.tour:3kf2a7xqzlk2c'
+
+const tourFor = (issuer: string, over: Partial<ProductRecord> = {}): ProductRecord => ({
+  name: 'Hidden courtyards',
+  issuer,
+  spaces: [`at:space/${BEN}/com.example.tour/3kf2a7xqzlk2c`],
+  prices: [{ value: 500, currency: 'EUR', period: 'once' }],
+  createdAt: '2026-08-01T00:00:00.000Z',
+  ...over,
+})
+
+const depsFor = (
+  didKey: string,
+  offer: OfferRecord | null,
+  product: ProductRecord | null = null,
+): VerifierDeps => ({
   resolveVerificationMethod: async () => didKey,
   getOffer: async () => offer,
+  getProduct: async () => product,
   now: () => NOW,
 })
 
@@ -150,6 +168,7 @@ describe('verifyEntitlementCredential', () => {
     const deps: VerifierDeps = {
       resolveVerificationMethod: resolve,
       getOffer: async () => offerFor([ISSUER]),
+      getProduct: async () => null,
       now: () => NOW,
     }
     const claims = await verifyEntitlementCredential(token, deps)
@@ -173,6 +192,130 @@ describe('verifyEntitlementCredential', () => {
     const forged = [h, Buffer.from(JSON.stringify(payload)).toString('base64url'), s].join('.')
     const deps = depsFor(key.did(), offerFor([ISSUER]))
     await expect(code(verifyEntitlementCredential(forged, deps))).resolves.toBe('ISSUER_KID_MISMATCH')
+  })
+})
+
+describe('product cards (SPEC §2.4, §3.1, §6 step 6)', () => {
+  const mintProduct = (signer: Secp256k1Keypair, over: Record<string, unknown> = {}) =>
+    mint(signer, { ctx: { creator: BEN, product: TOUR }, ...over })
+
+  /** Sign claims as given, bypassing the minting checks, to test the verifier's. */
+  const signRaw = (signer: Secp256k1Keypair, ctx: Record<string, unknown>) => {
+    const iat = Math.floor(NOW.getTime() / 1000)
+    return signCompact(
+      { typ: 'ent+jwt', alg: 'ES256K', kid: KID },
+      { iss: ISSUER, sub: ANNA, ctx, iat, exp: iat + 3600, jti: 'raw-0001' },
+      signer,
+    )
+  }
+
+  it('names the product, and nothing else, in ctx', async () => {
+    const key = await Secp256k1Keypair.create()
+    const { payload } = decodeCompact(await mintProduct(key))
+    expect(payload.ctx).toEqual({ creator: BEN, product: TOUR })
+  })
+
+  it('is capped at 7 days, and refuses a paid period a product does not have', async () => {
+    const key = await Secp256k1Keypair.create()
+    const { payload } = decodeCompact(await mintProduct(key))
+    expect(payload.exp).toBe(Math.floor(NOW.getTime() / 1000) + MAX_TTL_SECONDS)
+    const periodEnd = new Date(NOW.getTime() + 24 * 3600 * 1000)
+    await expect(code(mintProduct(key, { periodEnd }))).resolves.toBe('INVALID_CLAIMS')
+  })
+
+  it('refuses a ctx with both a tier and a product, or neither, or a bad key', async () => {
+    const key = await Secp256k1Keypair.create()
+    for (const ctx of [
+      { creator: BEN, tier: 'gold', product: TOUR },
+      { creator: BEN },
+      { creator: BEN, product: 'not a key' },
+      { creator: BEN, product: 'x'.repeat(513) },
+    ]) {
+      await expect(code(mint(key, { ctx }))).resolves.toBe('INVALID_CLAIMS')
+    }
+  })
+
+  it('verifies against a record that names the issuer', async () => {
+    const key = await Secp256k1Keypair.create()
+    const getProduct = vi.fn(async () => tourFor(ISSUER))
+    const deps = { ...depsFor(key.did(), offerFor([ISSUER])), getProduct }
+    const claims = await verifyEntitlementCredential(await mintProduct(key), deps)
+    expect(claims.ctx).toEqual({ creator: BEN, product: TOUR })
+    expect(getProduct).toHaveBeenCalledWith(BEN, TOUR)
+  })
+
+  // Buyers keep what they bought (SPEC §2.4): archiving stops new sales only.
+  it('still verifies once the product is archived', async () => {
+    const key = await Secp256k1Keypair.create()
+    const deps = depsFor(key.did(), offerFor([ISSUER]), tourFor(ISSUER, { archived: true }))
+    await expect(code(verifyEntitlementCredential(await mintProduct(key), deps))).resolves.toBe('OK')
+  })
+
+  // A creator who sells only products publishes an offer with no tiers.
+  it('verifies against an offer with no tiers', async () => {
+    const key = await Secp256k1Keypair.create()
+    const offer = { ...offerFor([ISSUER]), tiers: [] }
+    const deps = depsFor(key.did(), offer, tourFor(ISSUER))
+    await expect(code(verifyEntitlementCredential(await mintProduct(key), deps))).resolves.toBe('OK')
+  })
+
+  // Both issuers are in authorizedIssuers; only one sells this product.
+  it('rejects a card from an issuer the product does not name — after an uncached re-check', async () => {
+    const key = await Secp256k1Keypair.create()
+    const getProduct = vi.fn(async () => tourFor('did:web:other-issuer.example'))
+    const deps = { ...depsFor(key.did(), offerFor([ISSUER, 'did:web:other-issuer.example'])), getProduct }
+    await expect(code(verifyEntitlementCredential(await mintProduct(key), deps))).resolves.toBe(
+      'ISSUER_NOT_AUTHORIZED',
+    )
+    expect(getProduct).toHaveBeenCalledTimes(2)
+    expect(getProduct.mock.calls[1]).toEqual([BEN, TOUR, { noCache: true }])
+  })
+
+  it('accepts once the uncached re-check finds the product moved to this issuer', async () => {
+    const key = await Secp256k1Keypair.create()
+    const getProduct = vi.fn(async (_c: string, _k: string, opts?: { noCache?: boolean }) =>
+      tourFor(opts?.noCache ? ISSUER : 'did:web:other-issuer.example'),
+    )
+    const deps = { ...depsFor(key.did(), offerFor([ISSUER])), getProduct }
+    await expect(code(verifyEntitlementCredential(await mintProduct(key), deps))).resolves.toBe('OK')
+  })
+
+  it('rejects a card for a product the creator has no record of', async () => {
+    const key = await Secp256k1Keypair.create()
+    const deps = depsFor(key.did(), offerFor([ISSUER]), null)
+    await expect(code(verifyEntitlementCredential(await mintProduct(key), deps))).resolves.toBe(
+      'PRODUCT_NOT_FOUND',
+    )
+  })
+
+  it('still checks the offer first: an issuer the creator dropped fails every product', async () => {
+    const key = await Secp256k1Keypair.create()
+    const deps = depsFor(key.did(), offerFor(['did:web:other-issuer.example']), tourFor(ISSUER))
+    await expect(code(verifyEntitlementCredential(await mintProduct(key), deps))).resolves.toBe(
+      'ISSUER_NOT_AUTHORIZED',
+    )
+  })
+
+  it('never looks up a product for a membership card', async () => {
+    const key = await Secp256k1Keypair.create()
+    const getProduct = vi.fn(async () => null)
+    const deps = { ...depsFor(key.did(), offerFor([ISSUER])), getProduct }
+    await verifyEntitlementCredential(await mint(key), deps)
+    expect(getProduct).not.toHaveBeenCalled()
+  })
+
+  it('rejects a signed ctx carrying both a tier and a product', async () => {
+    const key = await Secp256k1Keypair.create()
+    const token = await signRaw(key, { creator: BEN, tier: 'gold', product: TOUR })
+    const deps = depsFor(key.did(), offerFor([ISSUER]), tourFor(ISSUER))
+    await expect(code(verifyEntitlementCredential(token, deps))).resolves.toBe('INVALID_CLAIMS')
+  })
+
+  it('rejects a signed ctx carrying neither', async () => {
+    const key = await Secp256k1Keypair.create()
+    const token = await signRaw(key, { creator: BEN })
+    const deps = depsFor(key.did(), offerFor([ISSUER]))
+    await expect(code(verifyEntitlementCredential(token, deps))).resolves.toBe('INVALID_CLAIMS')
   })
 })
 

@@ -1,6 +1,13 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { randomBytes } from 'node:crypto'
-import { createEntitlementCredential, createVoucher } from '@atproto-payments/attest-core'
+import {
+  createEntitlementCredential,
+  createVoucher,
+  isRecordKey,
+  whyNotForSale,
+  type ProductRecord,
+  type ProductRefusal,
+} from '@atproto-payments/attest-core'
 import { Ledger } from './ledger.js'
 import { ServiceAuthError, verifyServiceJwt } from './service-auth.js'
 import type { IssuerIdentity } from './identity.js'
@@ -17,8 +24,31 @@ export interface MockIssuer {
   createSession(did: string): string
   /** Register a service's key so its inter-service JWTs verify. */
   registerService(did: string, didKey: string): void
-  /** Register a creator's offer facts the issuer needs (authorizedServices). */
-  registerOffer(creator: string, offer: { authorizedServices?: string[] }): void
+  /**
+   * Register the creator's offer facts the issuer needs: `authorizedServices`
+   * for query standing, `authorizedIssuers` for selling their products.
+   */
+  registerOffer(creator: string, offer: { authorizedServices?: string[]; authorizedIssuers?: string[] }): void
+}
+
+/** What the issuer knows of a creator's offer record. */
+interface OfferFacts {
+  authorizedServices: string[]
+  authorizedIssuers: string[]
+}
+
+/** Product cards per getCredentials page, unless the caller asks (lexicon default and cap). */
+const DEFAULT_PRODUCT_PAGE = 100
+const MAX_PRODUCT_PAGE = 500
+
+/** What the checkout tells the app that sent the buyer (SPEC §2.4: it SHOULD say why). */
+const REFUSALS: Record<ProductRefusal, string> = {
+  OTHER_ISSUER: 'the product names another issuer',
+  ISSUER_NOT_AUTHORIZED: "the creator's offer does not list the issuer the product names",
+  ARCHIVED: 'the product is archived',
+  FOREIGN_SPACE: "the product names a space of another account, which its creator cannot sell",
+  WRONG_KEY: 'the product is not under the record key SPEC §2.4 requires',
+  NO_PRICE: 'the product has no one-off price to charge',
 }
 
 const json = (res: ServerResponse, status: number, body: unknown): void => {
@@ -43,6 +73,12 @@ const readBody = async (req: IncomingMessage): Promise<Record<string, unknown>> 
 
 const isDid = (s: unknown): s is string => typeof s === 'string' && s.startsWith('did:') && s.length > 8
 
+/** A card's `exp`, as the convenience copy getCredentials returns beside it. */
+const expiresAtOf = (token: string): string => {
+  const { exp } = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'))
+  return new Date(exp * 1000).toISOString()
+}
+
 /**
  * Authority DID of a space: at:space/{spaceDid}/{spaceType}/{skey}. Hosts send
  * nothing else since the spaces alpha's 2026-11-24 release, so the earlier
@@ -57,7 +93,7 @@ export const createMockIssuer = (identity: IssuerIdentity): MockIssuer => {
   const ledger = new Ledger()
   const sessions = new Map<string, string>() // bearer token → DID
   const serviceKeys = new Map<string, string>() // service DID → did:key
-  const offers = new Map<string, { authorizedServices: string[] }>() // creator DID → offer facts
+  const offers = new Map<string, OfferFacts>() // creator DID → offer facts
 
   const bearerDid = (req: IncomingMessage): string | null => {
     const auth = req.headers.authorization
@@ -91,6 +127,26 @@ export const createMockIssuer = (identity: IssuerIdentity): MockIssuer => {
       periodEnd,
     })
 
+  /** A product card: no paid period, so 7 days, reissued while the purchase stands. */
+  const mintProductCredential = (subject: string, creator: string, product: string) =>
+    createEntitlementCredential({
+      signer: identity.keypair,
+      kid: identity.kid,
+      sub: subject,
+      ctx: { creator, product },
+    })
+
+  /**
+   * Why this issuer will not sell a product, or null when it will: the
+   * refusals SPEC §2.4 makes a MUST, plus the record's own rules. A real
+   * checkout reads the record from the creator's repo at this moment; the
+   * mock is handed it.
+   */
+  const refusalFor = (creator: string, rkey: string, record: ProductRecord): string | null => {
+    const why = whyNotForSale(record, { creator, rkey, offer: offers.get(creator) ?? null, issuer: identity.did })
+    return why === null ? null : REFUSALS[why]
+  }
+
   const server = createServer((req, res) => {
     void handle(req, res).catch((err) => {
       console.error('unhandled', err)
@@ -111,22 +167,40 @@ export const createMockIssuer = (identity: IssuerIdentity): MockIssuer => {
       const subject = bearerDid(req) ?? (await serviceCaller(req, GET_CREDENTIALS))
       if (!subject) return xrpcError(res, 401, 'AuthenticationRequired', 'a supporter session is required')
       const creatorFilter = url.searchParams.get('creator') ?? undefined
+      const limitParam = url.searchParams.get('limit')
+      const limit = limitParam === null ? DEFAULT_PRODUCT_PAGE : Number(limitParam)
+      if (!Number.isInteger(limit) || limit < 1 || limit > MAX_PRODUCT_PAGE) {
+        return xrpcError(res, 400, 'InvalidRequest', `limit must be an integer from 1 to ${MAX_PRODUCT_PAGE}`)
+      }
+      const cursor = url.searchParams.get('cursor')
+      if (cursor !== null && !/^[1-9][0-9]{0,14}$/.test(cursor)) {
+        return xrpcError(res, 400, 'InvalidRequest', 'cursor is not one this issuer gave out')
+      }
+
+      // Memberships: all of them, on every page.
       const active = ledger
         .activeAll(subject)
         .filter((e) => !creatorFilter || e.creator === creatorFilter)
       const credentials = await Promise.all(
         active.map(async (e) => {
           const token = await mintCredential(subject, e.creator, e.tier, e.periodEnd)
-          const { exp } = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'))
-          return {
-            token,
-            creator: e.creator,
-            tier: e.tier,
-            expiresAt: new Date(exp * 1000).toISOString(),
-          }
+          return { token, creator: e.creator, tier: e.tier, expiresAt: expiresAtOf(token) }
         }),
       )
-      return json(res, 200, { credentials })
+
+      // Products: a page at a time, since a buyer may own hundreds.
+      const page = ledger.ownedPage(subject, {
+        creator: creatorFilter,
+        limit,
+        after: cursor === null ? undefined : Number(cursor),
+      })
+      const productCredentials = await Promise.all(
+        page.purchases.map(async (p) => {
+          const token = await mintProductCredential(subject, p.creator, p.product)
+          return { token, creator: p.creator, product: p.product, expiresAt: expiresAtOf(token) }
+        }),
+      )
+      return json(res, 200, { credentials, productCredentials, ...(page.cursor ? { cursor: page.cursor } : {}) })
     }
 
     // ── XRPC: checkEntitlement — standing required (SPEC §5.2) ────────────
@@ -134,8 +208,12 @@ export const createMockIssuer = (identity: IssuerIdentity): MockIssuer => {
       const subject = url.searchParams.get('subject')
       const creator = url.searchParams.get('creator')
       const tier = url.searchParams.get('tier') ?? undefined
+      const product = url.searchParams.get('product') ?? undefined
       if (!isDid(subject) || !isDid(creator)) {
         return xrpcError(res, 400, 'InvalidRequest', 'subject and creator must be DIDs')
+      }
+      if (product !== undefined && !isRecordKey(product)) {
+        return xrpcError(res, 400, 'InvalidRequest', 'product must be a record key')
       }
 
       let standing = bearerDid(req) === subject
@@ -150,6 +228,11 @@ export const createMockIssuer = (identity: IssuerIdentity): MockIssuer => {
       if (!standing) {
         // Uniform: no hint whether the subject or any entitlement exists.
         return xrpcError(res, 400, 'NoStanding', 'caller has no standing for this query')
+      }
+
+      // A product is owned, not paid through a period: no tier, no expiresAt.
+      if (product !== undefined) {
+        return json(res, 200, { active: ledger.owned(subject, creator, product) !== null })
       }
 
       const entitlement = ledger.active(subject, creator)
@@ -186,8 +269,15 @@ export const createMockIssuer = (identity: IssuerIdentity): MockIssuer => {
       // creator writes as the space's own authority, whom the host admits
       // without asking anyone. So `write` is always false, and nobody reads a
       // gated space without naming who they are.
+      // Two things open it: a standing subscription with the creator the
+      // space is mapped to, or a purchase whose version named the space
+      // (SPEC §2.4), from that same authority — a product opens only its own
+      // creator's spaces.
       const creator = ledger.creatorForSpace(space)
-      const read = creator !== undefined && isDid(repo) && ledger.active(repo, creator) !== null
+      const read =
+        isDid(repo) &&
+        ((creator !== undefined && ledger.active(repo, creator) !== null) ||
+          ledger.opensSpace(repo, space, authority))
       return json(res, 200, { read, write: false })
     }
 
@@ -215,7 +305,11 @@ export const createMockIssuer = (identity: IssuerIdentity): MockIssuer => {
         case 'POST /admin/offers': {
           if (!isDid(body.creator)) return xrpcError(res, 400, 'InvalidRequest', 'creator required')
           const services = Array.isArray(body.authorizedServices) ? body.authorizedServices : []
-          offers.set(body.creator, { authorizedServices: services.filter(isDid) })
+          const issuers = Array.isArray(body.authorizedIssuers) ? body.authorizedIssuers : []
+          offers.set(body.creator, {
+            authorizedServices: services.filter(isDid),
+            authorizedIssuers: issuers.filter(isDid),
+          })
           return json(res, 200, { ok: true })
         }
         case 'POST /admin/entitlements': {
@@ -231,14 +325,47 @@ export const createMockIssuer = (identity: IssuerIdentity): MockIssuer => {
         }
         case 'POST /admin/lapse':
         case 'POST /admin/chargeback': {
-          const { subject, creator } = body
+          const { subject, creator, product } = body
           if (!isDid(subject) || !isDid(creator)) {
             return xrpcError(res, 400, 'InvalidRequest', 'subject and creator required')
+          }
+          // With `product`, the chargeback reverses that purchase instead.
+          if (product !== undefined && (pathname === '/admin/lapse' || !isRecordKey(product))) {
+            return xrpcError(res, 400, 'InvalidRequest', 'only a chargeback takes a product, and it must be a record key')
           }
           const found =
             pathname === '/admin/lapse'
               ? ledger.lapse(subject, creator)
-              : ledger.chargeback(subject, creator)
+              : isRecordKey(product)
+                ? ledger.reverse(subject, creator, product, 'chargeback')
+                : ledger.chargeback(subject, creator)
+          return json(res, found ? 200 : 404, { ok: found })
+        }
+        case 'POST /admin/purchases': {
+          // The mock's checkout: handed the product record as read at this
+          // moment, it sells or refuses, then keeps the version bought.
+          const { subject, creator, product, record, cid } = body
+          if (!isDid(subject) || !isDid(creator) || !isRecordKey(product)) {
+            return xrpcError(res, 400, 'InvalidRequest', 'subject, creator and product (a record key) required')
+          }
+          if (typeof record !== 'object' || record === null || !Array.isArray((record as ProductRecord).prices)) {
+            return xrpcError(res, 400, 'InvalidRequest', 'record (the product record, with its prices) required')
+          }
+          const refusal = refusalFor(creator, product, record as ProductRecord)
+          if (refusal) return xrpcError(res, 400, 'ProductRefused', refusal)
+          const named = (record as ProductRecord).spaces
+          const spaces = Array.isArray(named) ? named.filter((s): s is string => typeof s === 'string') : []
+          return json(res, 200, {
+            ok: true,
+            purchase: ledger.buy({ subject, creator, product, spaces, cid: typeof cid === 'string' ? cid : undefined }),
+          })
+        }
+        case 'POST /admin/refund': {
+          const { subject, creator, product } = body
+          if (!isDid(subject) || !isDid(creator) || !isRecordKey(product)) {
+            return xrpcError(res, 400, 'InvalidRequest', 'subject, creator and product required')
+          }
+          const found = ledger.reverse(subject, creator, product, 'refunded')
           return json(res, found ? 200 : 404, { ok: found })
         }
         case 'POST /admin/spaces': {
@@ -280,6 +407,9 @@ export const createMockIssuer = (identity: IssuerIdentity): MockIssuer => {
     },
     registerService: (did, didKey) => void serviceKeys.set(did, didKey),
     registerOffer: (creator, offer) =>
-      void offers.set(creator, { authorizedServices: offer.authorizedServices ?? [] }),
+      void offers.set(creator, {
+        authorizedServices: offer.authorizedServices ?? [],
+        authorizedIssuers: offer.authorizedIssuers ?? [],
+      }),
   }
 }

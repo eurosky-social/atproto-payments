@@ -9,19 +9,21 @@ This spec defines how a payment fact — *"this account holds a paid entitlement
 
 | Term | Meaning |
 |---|---|
-| **Creator** | Account offering paid tiers (identified by DID). |
-| **Supporter** | Account paying for a tier (identified by DID). |
+| **Creator** | Account offering paid tiers, products or both (identified by DID). |
+| **Supporter** | Account paying for a tier or buying a product (identified by DID). |
 | **Issuer** | A payment service that processes the money and issues credentials (identified by DID). Multiple issuers coexist; the creator designates which ones are authoritative. |
-| **Entitlement** | The fact that a supporter currently holds a tier with a creator. |
-| **Context (`ctx`)** | What an entitlement grants access to. v1: `{creator, tier}`. Designed to later carry an `ats://` permission-space reference (see §10). |
+| **Entitlement** | The fact that a supporter currently holds a tier with a creator, or owns one of their products. |
+| **Product** | Something a creator sells once: a deliverable that opens one or more spaces for good, a ticket, or a physical good (§2.4). |
+| **Context (`ctx`)** | What an entitlement grants access to: `{creator, tier}` for a membership, `{creator, product}` for a product. Designed to later carry a space address (see §10). |
 | **App** | A client that sells, displays, or both. It may **originate** a subscription (convert it) and **deliver** it (put the content in front of the supporter over time); these are separately compensated (§2.2). |
 | **Coverage** | The fraction of a gated space's declared content types that a given app can render (§2.1). Coverage below 1 is legitimate and must be disclosed, not hidden. |
 
-Three artifacts carry the design (lexicons in [lexicons/](lexicons/)):
+Four artifacts carry the design (lexicons in [lexicons/](lexicons/)):
 
 1. **Offer record** — public, creator's repo: `network.eurosky.payments.offer`
-2. **Entitlement credential** — private signed token, never in a repo (§3)
-3. **Badge record** — public, supporter's repo, opt-in: `network.eurosky.payments.badge`
+2. **Product records** — public, creator's repo, one per thing sold once: `network.eurosky.payments.product` (§2.4)
+3. **Entitlement credential** — private signed token, never in a repo (§3)
+4. **Badge record** — public, supporter's repo, opt-in: `network.eurosky.payments.badge`
 
 Plus one query API each for obtaining (`getCredentials`) and checking (`checkEntitlement`) entitlements.
 
@@ -31,18 +33,18 @@ Plus one query API each for obtaining (`getCredentials`) and checking (`checkEnt
 
 Normative points beyond the lexicon:
 
-- **`authorizedIssuers` is the root of trust.** A credential from an issuer not on the creator's current list MUST be rejected regardless of signature validity. Consequence: a creator unilaterally revokes a compromised or rogue issuer by editing one record — distrust propagates network-wide at cache speed, with no issuer cooperation needed.
+- **`authorizedIssuers` is the root of trust**, for products (§2.4) as for tiers. A credential from an issuer not on the creator's current list MUST be rejected regardless of signature validity. Consequence: a creator unilaterally revokes a compromised or rogue issuer by editing one record — distrust propagates network-wide at cache speed, with no issuer cooperation needed. A creator who sells only products publishes an offer with no tiers, for this list.
 - **`authorizedServices` grants query standing only** (see §5). Listing a service implies no other authority.
 - **Display prices are informational.** The issuer's checkout is the billing truth. Apps SHOULD render offer prices but MUST NOT treat them as a quote.
 - **`gatedSpaces` is how a viewer finds a creator's gated spaces at all.** `com.atproto.space.listSpaces` answers only for the account making the call, so an app holding a supporter's session cannot enumerate the creator's spaces; the offer is the index. It is also where a space gets a human name, which the protocol does not give it (a space is addressed by type and record key alone). The list is informational: the space's own policy decides access, and an app MUST NOT infer entitlement from a space appearing here.
-- **`gatedSpaces` is also how a refused reader learns that a space is for sale.** A space host answers a reader its policy refuses with `SpaceNotFound`, exactly as it answers for a space that does not exist, so the refusal alone cannot tell "not subscribed" from "gone". A client that gets `SpaceNotFound` for a space SHOULD fetch the offer record of the space's authority (the DID in the space URI) and look the space up in `gatedSpaces`: if it is listed, the client renders the offer; if not, it treats the space as not found. This works only where the authority publishes the offer, which today means a space owned by the creator's own account (§11 Q8).
+- **`gatedSpaces` is also how a refused reader learns that a space is for sale.** A space host answers a reader its policy refuses with `SpaceNotFound`, exactly as it answers for a space that does not exist, so the refusal alone cannot tell "not subscribed" from "gone". A client that gets `SpaceNotFound` for a space SHOULD ask the space's authority (the DID in the space URI) two things: whether a product is keyed by the space (§2.4), and whether its offer record lists the space in `gatedSpaces`. If either sells it, the client renders that sale; if neither does, it treats the space as not found. This works only where the authority publishes the offer, which today means a space owned by the creator's own account (§11 Q8).
 - **`gatedSpaces[].space` is written in the current space-address form and read in either.** Issuers MUST write `at:space/{authority}/{spaceType}/{skey}`, the only form space hosts accept since the spaces alpha's 2026-11-24 release and in production. Offers published before then carry the earlier `at://{authority}/space/{spaceType}/{skey}`; a client MUST read it as the same space and MUST send only the current form to a host, which refuses the earlier one and names the space in tokens and credentials exactly as it writes it. A creator republishing the offer replaces the earlier form.
 - **`gatedSpaces[].tiers` is a resolved list, not a rule.** An issuer whose tiers form a ladder (each dearer tier including everything below it) MUST publish the tier that opens the space *and every tier above it*, rather than the floor alone. An app then decides access by plain membership and never has to know the issuer's pricing model. Ours does exactly this: the creator names one minimum tier and the record carries what it resolves to.
 - **Model spaces by the kind of content they hold, not by audience.** One `subscribers` space holding everything makes the audience part of the container, duplicating what the policy already says and freezing it: re-gating later means moving records and breaking their URIs. Separate spaces per modality also keep OAuth space scopes meaningful — a client granted `space:<type>` gets that content and not the rest. All of a creator's spaces SHOULD be gated by the same issuer; `gatedSpaces[].tiers` is what varies between them.
 - **Tier `id`s are append-only in spirit:** never reuse an id for a materially different offering; retire and add instead. Credentials reference tier ids, and id reuse would silently change what an outstanding credential means.
 - **Withdraw by archiving, never by deleting.** A tier or price is removed from sale with `archived`, and retained. Deleting a tier makes every outstanding credential referencing its id uninterpretable; deleting a price silently repriceable. Apps MUST NOT offer an archived tier or price for new purchases, and MUST continue to honour entitlements that reference an archived tier.
 - **A tier carries several prices, one per currency and period.** This is what makes a price replaceable without breaking existing subscribers: publish the new price, archive the old, and supporters on the old `lookupKey` keep it. A tier with no unarchived price is not purchasable and SHOULD be hidden rather than shown as unavailable.
-- **`kind` tells an app which interface to build** before it knows anything else about the tier — a recurring membership, a one-off tip, a digital good, a physical good the creator must fulfil. Absent means `membership`. An app that cannot fulfil a kind (no shipping flow for `physical`) SHOULD hide that tier rather than sell something it cannot complete.
+- **`kind` tells an app which interface to build** before it knows anything else about the tier — a recurring membership, a one-off tip, a digital good, a physical good the creator must fulfil. Absent means `membership`. An app that cannot fulfil a kind (no shipping flow for `physical`) SHOULD hide that tier rather than sell something it cannot complete. A thing sold once is better published as a product (§2.4): it gets its own record, price and key, and a catalogue does not fit in a list of twenty tiers.
 - **`benefits` is for rendering, never for authorization.** It exists so any app can show a consistent summary without parsing prose. Access is decided by the issuer and the space policy; a benefit label grants nothing.
 
 ### 2.1 Renderability — deciding whether an app should offer this at all
@@ -99,6 +101,20 @@ Reading a space is an OAuth grant on the reader's own account: the reader's serv
 - **A creator's app needs nothing beyond the creator's own spaces.** Writing gated records and reading how each space gates is `space:*?action=read_self` and `space:*?collection=<nsid>&action=create`, under the default `self` authority; creating a space or repointing its policy adds `manage=create&manage=update`. The type stays `*` because a creator may gate a space of any type. A listing of the creator's spaces SHOULD name the creator in `spaceDid`: unfiltered, `com.atproto.space.listSpaces` also covers other accounts' spaces and needs a grant over every authority.
 - **Where the set cannot be granted, the app asks again without it.** A server that cannot resolve the set, and one older than permission sets, refuses the request as `invalid_scope`; a server without spaces drops the space grants and issues the rest. The token response's `scope` says what was granted. An app SHOULD fall back to reading through whatever the issuer offers in place of native reads, and SHOULD ask again once the server can grant it, since a session never gains a permission it was not issued with. That includes a set that has grown: a session keeps the permissions the set had when it was granted.
 
+### 2.4 Products: one record per thing sold once
+
+A creator who sells things once — a city tour, a course, an archive, a ticket — may sell hundreds of them. Each is its own record, `network.eurosky.payments.product` ([lexicon](lexicons/network.eurosky.payments.product.json)), in the creator's repo beside the offer. One list inside the offer would put the whole catalogue in one record: every app reading one price would fetch all of them, every price change would rewrite the record, and the list's cap would end the catalogue. Separate records are listed a page at a time (`com.atproto.repo.listRecords`, up to 100 per call), change one at a time on the firehose, and can each be read on their own.
+
+- **A product that opens one of the creator's own spaces is keyed by that space.** A product whose `spaces` holds exactly one space, whose authority is the repo the product is in, MUST use the record key `{spaceType}:{skey}` of that space: the space `at:space/did:plc:abc/com.example.tour/3kf2a7xqzlk2c` is sold at `at://did:plc:abc/network.eurosky.payments.product/com.example.tour:3kf2a7xqzlk2c`. A space key is a record key and a space type is an NSID, which holds no colon, so the record key is always valid and splits back at its first colon. A client holding only a space's address finds what it costs with one `getRecord`, however large the catalogue, and asks no issuer (§8). Every other product — a bundle of several spaces, a ticket, a physical good — uses a TID key. A space is sold under its own key by at most one product; a bundle that also opens it is a separate product. A space whose type and key together run past 511 characters cannot be keyed this way and is not sold as a product.
+- **Writing the record puts the product on sale; nothing is registered with the issuer.** Whoever may write the creator's repo may write one: the creator, or an app they granted it. The record names its `issuer`, which MUST be one of the creator's `authorizedIssuers`: the offer stays the single root of trust, so a creator drops a rogue issuer for every product with one edit rather than one per product.
+- **The record is what the issuer sells, and its checkout reads it.** An issuer selling a product MUST read the record from the creator's repo at checkout, MUST charge one of its live prices as read then, MUST show that price before charging, and MUST keep the version bought (the record's CID). An app's display may be stale; the checkout may not. This is §2's rule that the checkout is the billing truth, with the record as its input.
+- **The issuer decides whether it sells.** An issuer MUST refuse a product that names another issuer, whose creator's offer does not list it, that is archived, that names a space of another account, or that is not under the record key this section requires. It MAY refuse for its own reasons — a creator who has not signed up or accepted its terms, a price outside its band, a kind it cannot fulfil — and SHOULD tell the app that sent the buyer why.
+- **A product's prices are one-off.** `period` is absent or `once`, and an app MUST NOT sell a product price with any other period. A product carries at most one live price per currency; a price is replaced as a tier's is (§2): publish the new one, archive the old.
+- **A purchase opens the product's spaces for good.** Each space a product opens SHOULD be governed by a `managedspace` policy naming the product's issuer (§10). The issuer answers `checkAccess` with `read: true` for a reader who bought a product whose version at purchase named the space, until a refund or chargeback reverses the purchase. **It opens only the creator's own spaces.** A `managedspace` policy names an issuer, not a creator, so an issuer answering from any product that names a space would let one of its creators sell another's. The issuer MUST answer from a purchase only for a space whose authority is the account whose repo holds the product, which is why its checkout refuses a product naming any other space (above). Later edits to the record take nothing from earlier buyers; edits to the content inside the space reach them, because they read the space itself. A space may also be listed in `gatedSpaces` and opened by a tier: either opens it.
+- **Withdraw by archiving, never by deleting.** `archived` stops new sales; buyers keep what they bought, and apps can still show what it was. Deleting a product leaves its buyers' access intact, since that lives with the issuer, but leaves nothing to name it by. A product's key is never reused for a different product, because credentials name products by key (§3.1).
+- **Stock and availability are not in the record.** They change with every sale, which the creator's repo cannot follow; an issuer reports them through its own interface.
+- **Renderability (§2.1) applies per product:** `contentTypes` declares what the product's spaces hold, under the same rules as `gatedSpaces[].contentTypes`.
+
 ## 3. The entitlement credential ("membership card")
 
 A compact JWS. **Never written to any repo.** Held in the supporter's client (secure storage), obtained and renewed via `getCredentials`.
@@ -120,9 +136,9 @@ Claims:
 |---|---|---|
 | `iss` | yes | Issuer DID. MUST match the DID portion of `kid`. |
 | `sub` | yes | Supporter DID. |
-| `ctx` | yes | Object: `{"creator": "did:...", "tier": "gold"}`. v2 MAY add `space` (§10). |
+| `ctx` | yes | Object: `{"creator": "did:...", "tier": "gold"}` for a membership, or `{"creator": "did:...", "product": "com.example.tour:3kf2a7xqzlk2c"}` for a product (§2.4), the product's record key. Exactly one of `tier` and `product`. v2 MAY add `space` (§10). |
 | `iat` | yes | Issued-at (Unix seconds). |
-| `exp` | yes | Expiry. MUST be ≤ `iat` + 7 days AND ≤ end of the currently paid period, whichever is sooner. |
+| `exp` | yes | Expiry. MUST be ≤ `iat` + 7 days AND ≤ end of the currently paid period, whichever is sooner. A product has no paid period, so its cards are capped at seven days alone. |
 | `jti` | yes | Unique token id (audit/duplicate detection). |
 
 Deliberate exclusions: **no `aud`** (the credential is presented to arbitrary apps — see the binding rule in §6 for why this is safe), and **no amounts, invoice data, or processor references** (data minimization; the ledger stays with the issuer).
@@ -138,6 +154,7 @@ The issuer's DID document MUST contain the verification method referenced by `ki
 - Issuers MUST cap `exp` per §3.1. Seven days bounds the maximum lifetime of a stale entitlement after cancellation or chargeback.
 - Clients SHOULD call `getCredentials` when any held credential is within 24 hours of expiry, and on session resume after ≥24h offline.
 - On lapse (cancellation, chargeback, failed payment), the issuer simply stops including the credential in `getCredentials` responses. Outstanding tokens age out.
+- **A product is owned for good, and its cards still expire.** The issuer reissues them for as long as the purchase stands and stops on a refund or chargeback. An issuer MUST NOT express ownership as a card without `exp`: nothing could take it back.
 - Services needing tighter-than-7-day accuracy (e.g. high-value gating) SHOULD use `checkEntitlement` instead of accepting presented credentials.
 
 ## 4. The badge record and voucher
@@ -165,9 +182,11 @@ Issuers MUST bind inter-service tokens to the method: a token whose `lxm` names 
 
 ### 5.1 `getCredentials`
 
-Caller: the supporter. Returns freshly minted credentials (§3.3) for the **authenticated caller's own** entitlements, optionally filtered by creator. An issuer MUST NOT return a credential whose `sub` is any account other than the caller, and MUST NOT make this method callable by any other party.
+Caller: the supporter. Returns freshly minted credentials (§3.3) for the **authenticated caller's own** entitlements, optionally filtered by creator: memberships in `credentials`, all of them on every call, and products in `productCredentials`, a page at a time (`limit`, `cursor`), because a buyer may own hundreds. An issuer MUST NOT return a credential whose `sub` is any account other than the caller, and MUST NOT make this method callable by any other party.
 
 ### 5.2 `checkEntitlement`
+
+With `product`, the question is whether the subject owns that product, and it goes to the issuer the product names.
 
 Caller must have **standing**:
 
@@ -185,18 +204,20 @@ An app or service receiving a presented credential MUST:
 3. Resolve the `iss` DID document; locate the verification method named by `kid`; verify the signature. On signature failure, re-resolve the DID document once (key may have rotated) before rejecting.
 4. Fetch `at://{ctx.creator}/network.eurosky.payments.offer/self`; confirm `iss` ∈ `authorizedIssuers`. (Cacheable, §7.)
 5. **Bind the subject:** confirm the party the credential is being honored FOR is `sub`. A credential is a *statement about* `sub`, not an authenticator of the presenter. Concretely: a client app honors it only for its logged-in account = `sub`; a feed generator honors it only when the request's authenticated requester DID = `sub`. Skipping this step lets anyone replay Anna's card and MUST be treated as a broken implementation.
-6. Grant per `ctx.tier` (mapped through the creator's offer).
+6. Grant per `ctx.tier` (mapped through the creator's offer), or per `ctx.product` (the creator's product record under that key, whose `issuer` MUST be `iss`).
 
 ## 7. Caching
 
 - Issuer DID documents: cache ≤ 24h; invalidate on signature failure (§6.3).
 - Offer records: cache ≤ 24h. If a cached offer would cause rejection (issuer not listed), re-fetch once before rejecting — the creator may have just added the issuer.
+- Product records: cache ≤ 24h, for display and for verifying cards. If a cached product would cause rejection (§6 step 6: none under the key, or naming another issuer), re-fetch once before rejecting, as for offers. An issuer's checkout never uses a cached copy (§2.4).
 - `checkEntitlement` responses: cache ≤ 5 minutes, keyed per (subject, creator, tier).
 
 ## 8. Privacy considerations
 
 - **Default privacy:** paying publishes nothing. The only protocol-visible artifacts of a payment are (optionally) the badge — an explicit user choice — and nothing else. The who-pays-whom graph exists solely in issuer ledgers, which are private, regulated databases that must exist regardless (AML, accounting, chargebacks).
 - **Consent by use:** presenting a credential to an app reveals the relationship to that app. That is inherent and proportionate — the supporter is claiming a perk there.
+- **Looking up a price tells no issuer who looked.** Products and offers are read from the creator's own repo, so an app learns what a space costs, or what a creator sells, without asking the issuer about anyone.
 - **The standing rule (§5.2) is a privacy control**, not an availability optimization. Implementations MUST NOT add "public read" modes.
 - **GDPR mapping:** badge = consent-based publication, revocable by deletion (Art. 7(3)); credentials expire within days and live client-side; issuer ledger retention runs under its own lawful basis (AML/commercial law), independent of protocol artifacts. Amounts never enter the protocol (data minimization, Art. 5(1)(c)).
 - **Attribution is carried by the buyer, never observed by the issuer.** Paying apps for origination and delivery (§2.2) requires knowing which app to credit — and the obvious implementation, logging which app showed what to whom, would build exactly the behavioural surveillance the rest of this design removes. Instead: the credit travels with the supporter and is presented once, at checkout or at an access check. An issuer records *"this subscription is credited to app A"* and **MUST NOT** record, derive, or retain *"supporter S was shown content C in app A."* Delivery is metered from access checks the app already has to make, counted per (supporter, creator, day), never as a view log.
@@ -207,7 +228,8 @@ An app or service receiving a presented credential MUST:
 - **Replay/mis-binding:** prevented by §6.5. The absence of `aud` is safe only because of that rule; implementers MUST NOT treat possession as authentication.
 - **Issuer compromise:** creator edits `authorizedIssuers` → network-wide distrust at cache speed (≤ 24h worst case, immediate for re-fetching verifiers). Issuers SHOULD additionally rotate `#payments_attest` on compromise.
 - **Malicious/lying issuer:** an issuer can only lie about entitlements *for creators that listed it*. It cannot mint valid credentials for any other creator (§6.4 fails). The blast radius of a rogue issuer is its own customers — who chose it and can leave.
-- **Offer-record tampering:** the offer lives in the creator's repo under their repo signing key, with ordinary atproto authenticity guarantees.
+- **Offer-record tampering:** the offer lives in the creator's repo under their repo signing key, with ordinary atproto authenticity guarantees. So do product records.
+- **Apps that write products:** an app a creator lets write their repo can reprice or withdraw their products. That is the creator's grant to give, as with any record an app writes for them; a buyer is still never charged a price the checkout did not show (§2.4), and an issuer MAY bound the prices it accepts.
 - **Token theft:** a stolen credential is honored nowhere without also controlling the subject's session (§6.5); worst case it leaks the fact of one relationship — the same fact any app it was presented to already learned — and dies within 7 days.
 
 ## 10. Future work (non-normative)
@@ -216,7 +238,7 @@ An app or service receiving a presented credential MUST:
   - `ctx` gains an optional `space` member carrying the space URI a tier unlocks. (Not yet added to the v0.1 lexicons — 0016 is explicitly subject to change.) The offer side of this landed the other way round, in §2: spaces name their tiers (`gatedSpaces[].tiers`) rather than tiers naming their spaces. A space is the thing with an identity, a name and a description, and it may be opened by several tiers; the tier-side `grants` array would have repeated the space URI once per tier with nowhere to put the name.
   - **The direct integration point already exists: the `managedspace` policy.** A creator governs their subscriber space with `com.atproto.managedspace.policy` and `managingApp` = the issuer's service identifier; at every credential mint, the space authority calls `com.atproto.managedspace.checkAccess` on the issuer, naming the account as `repo`, and the issuer answers `read` from its ledger. The 0016 proposal names paid subscriptions as one of the two things this policy exists for (the other is follower-gating). This makes the issuer's entitlement check the space's access decision in real time — no member-list synchronization, and accurate on lapse/chargeback at the next credential mint: a reader already holding a space credential keeps it for its lifetime, 600 seconds by default — still far tighter than the ≤7-day card window. Alternative wiring: a `memberspace` policy with the issuer holding a `manage=update` grant to call `com.atproto.memberspace.putMembers`/`removeMembers` on payment events — survives issuer downtime at the cost of lag. Which is canonical is an open question (§11).
   - **A managed space asks the issuer about reading and writing at once, and only reading is a payments question.** A `managedspace` policy defers every user decision to the managing app — whose writes the authority stores and forwards as well as who may read — and `checkAccess` answers both, `{read, write}`, in one call; the host uses whichever it needs and does not say which (`clientId` is sent only when the request presented a client attestation, so never for a write). A subscription buys entry to a creator's space, never the right to put records in it, so an issuer answering `checkAccess` **MUST** answer `write: false` unless the creator has separately asked for a space their supporters write in. The creator needs no answer from the issuer: the host authorizes the space authority under every policy, without consulting anyone. That answer is the only thing keeping supporters out of a gated space's write side — the policy has no separate write half to shut — so an issuer that answers `write` from the subscription ledger silently grants every paying supporter a writer's seat. A check that names no `repo` comes from a credential asked for without a delegation token, a request to read anonymously; an issuer **MUST** answer it `read: false` unless the creator means the space to be publicly readable.
-- **Non-subscription shapes:** one-time purchases (tier `period: "once"`), tips with no entitlement at all (pure ledger events — nothing protocol-visible unless the supporter opts into a badge).
+- **Non-subscription shapes:** one-off purchases are products (§2.4). Still open: variants of one product (a price per person and another per group) that a space lookup finds together, and tips with no entitlement at all (pure ledger events — nothing protocol-visible unless the supporter opts into a badge).
 
 ## 11. Interop and open questions (for reconciliation with attested.network)
 

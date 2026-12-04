@@ -5,6 +5,7 @@ import {
   verifyEntitlementCredential,
   verifyVoucher,
   type OfferRecord,
+  type ProductRecord,
   type VerifierDeps,
 } from '../src/index.js'
 
@@ -13,6 +14,8 @@ interface VectorCase {
   token: string
   issuerDidKey: string
   offer: OfferRecord
+  /** The creator's product record under ctx.product; absent or null means none. */
+  product?: ProductRecord | null
   badge?: { repoOwner: string; subject: string }
   verifyAt: string
   expected: string
@@ -25,6 +28,7 @@ const vectors = JSON.parse(readFileSync(new URL('../vectors/v0.json', import.met
 const depsFor = (c: VectorCase): VerifierDeps => ({
   resolveVerificationMethod: async () => c.issuerDidKey,
   getOffer: async () => c.offer,
+  getProduct: async () => c.product ?? null,
   now: () => new Date(c.verifyAt),
 })
 

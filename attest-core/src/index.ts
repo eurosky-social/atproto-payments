@@ -30,10 +30,25 @@ export {
   originationActive,
   isShareWithinBand,
   type Coverage,
+  type DeclaresContentTypes,
 } from './offer.js'
+export {
+  MAX_RECORD_KEY_LENGTH,
+  isRecordKey,
+  productKeyForSpace,
+  spaceForProductKey,
+  hasRequiredProductKey,
+  purchasableProductPrices,
+  whyNotForSale,
+  isProductForSale,
+  type ProductRefusal,
+  type ProductSaleContext,
+} from './product.js'
 export type {
   EntitlementClaims,
   EntitlementContext,
+  MembershipContext,
+  ProductContext,
   VoucherClaims,
   OfferRecord,
   OfferTier,
@@ -44,6 +59,10 @@ export type {
   CustomAmount,
   PricePeriod,
   TierKind,
+  ProductRecord,
+  ProductKind,
+  ProductEvent,
+  BlobRef,
   VerifierDeps,
   ResolveOptions,
 } from './types.js'

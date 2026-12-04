@@ -41,6 +41,7 @@ const depsWith = (offer: OfferRecord | null): VerifierDeps => ({
     return vector.issuerDidKey
   },
   getOffer: async () => offer,
+  getProduct: async () => null,
   now: () => new Date(vector.verifyAt),
 })
 

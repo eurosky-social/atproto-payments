@@ -23,12 +23,18 @@ export interface Coverage {
 }
 
 /**
- * Coverage of one gated space for an app (SPEC §2.1).
+ * Whatever declares the record types it holds: a gated space (SPEC §2.1) or a
+ * product, whose `contentTypes` follow the same rules (§2.4).
+ */
+export type DeclaresContentTypes = Pick<GatedSpace, 'contentTypes'>
+
+/**
+ * Coverage of one gated space or product for an app (SPEC §2.1).
  *
  * Pure set arithmetic on lexicon ids. Advisory: `contentTypes` never decides
  * access, only whether offering the space to this app's users makes sense.
  */
-export function coverageFor(space: GatedSpace, renderable: Iterable<string>): Coverage {
+export function coverageFor(space: DeclaresContentTypes, renderable: Iterable<string>): Coverage {
   const declared = dedupe(space.contentTypes ?? [])
   if (declared.length === 0) {
     return { covered: [], missing: [], ratio: 1, undeclared: true }
@@ -43,7 +49,7 @@ export function coverageFor(space: GatedSpace, renderable: Iterable<string>): Co
  * Whether an app should present this space for purchase at all (SPEC §2.1):
  * false only at coverage 0, where there is nothing it could show.
  */
-export function shouldOffer(space: GatedSpace, renderable: Iterable<string>): boolean {
+export function shouldOffer(space: DeclaresContentTypes, renderable: Iterable<string>): boolean {
   return coverageFor(space, renderable).ratio > 0
 }
 
@@ -52,7 +58,7 @@ export function shouldOffer(space: GatedSpace, renderable: Iterable<string>): bo
  * coverage is a normal state in an interoperable network; concealing it sells
  * someone something they cannot fully use where they are standing.
  */
-export function requiresCoverageDisclosure(space: GatedSpace, renderable: Iterable<string>): boolean {
+export function requiresCoverageDisclosure(space: DeclaresContentTypes, renderable: Iterable<string>): boolean {
   const c = coverageFor(space, renderable)
   return !c.undeclared && c.ratio > 0 && c.ratio < 1
 }

@@ -6,7 +6,7 @@
 
 ## Part A — The design, in plain language
 
-Two people throughout: **Anna**, a fan, and **Ben**, a photographer she supports with €5/month. The JSON below is illustrative but shape-accurate: it validates against the four lexicons in [lexicons/](lexicons/) and matches the interop vectors in [attest-core/vectors/](../attest-core/vectors/). DIDs are written to be readable rather than realistic.
+Two people throughout: **Anna**, a fan, and **Ben**, a photographer she supports with €5/month. The JSON below is illustrative but shape-accurate: it validates against the lexicons in [lexicons/](lexicons/) and matches the interop vectors in [attest-core/vectors/](../attest-core/vectors/). DIDs are written to be readable rather than realistic.
 
 Cast, for the examples:
 
@@ -71,6 +71,24 @@ One record, at a fixed address — `at://did:plc:benexamplecreatorxyz4kq2/networ
 ```
 
 Three things to notice. `authorizedIssuers` is the root of trust — a card signed by anyone not on this list is rejected no matter how valid the signature, so Ben drops a rogue provider by editing one line. `authorizedServices` is narrower: it grants *permission to ask* (Piece 2's second path), nothing else. And `price` is a shop-window number, not a quote — billing truth lives at the issuer's checkout, which is why `value` is in minor units and nothing here is authoritative.
+
+**Things Ben sells once get a record each, beside the offer.** Say he also sells a recorded workshop for €12, kept in a space of its own. That is a product, `network.eurosky.payments.product`, and a creator with a catalogue — a guide with three hundred city tours — has three hundred of them. One record per product is what lets that scale: an app lists them a page at a time, a price change rewrites one small record, and the record's key is built from the space it opens, so an app holding only the space's address finds its price with one read:
+
+`at://did:plc:benexamplecreatorxyz4kq2/network.eurosky.payments.product/network.eurosky.payments.video:workshop-2026`
+
+```json
+{
+  "$type": "network.eurosky.payments.product",
+  "name": "Night photography workshop",
+  "kind": "digital",
+  "issuer": "did:web:pay.example.com",
+  "spaces": ["at:space/did:plc:benexamplecreatorxyz4kq2/network.eurosky.payments.video/workshop-2026"],
+  "prices": [{ "lookupKey": "default", "value": 1200, "currency": "EUR", "period": "once" }],
+  "createdAt": "2026-12-04T10:00:00.000Z"
+}
+```
+
+**Whichever app Ben uses writes it, and that puts the workshop on sale.** Nothing is registered with the issuer: the record names it, it must be on his offer's `authorizedIssuers`, and the issuer's checkout reads the record when Anna buys, charges what it says, shows her that price first and keeps the version she bought. The issuer still decides whether it sells — not, say, for a creator who has not signed up with it — and her purchase opens the workshop's space for good. A product opens only Ben's own spaces: one naming someone else's is refused. Her card for it still expires within seven days and is reissued for as long as the purchase stands, so a refund can take it back.
 
 ### Piece 2 — the membership card (private; does the real work)
 

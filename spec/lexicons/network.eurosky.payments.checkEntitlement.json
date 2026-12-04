@@ -4,7 +4,7 @@
   "defs": {
     "main": {
       "type": "query",
-      "description": "Ask an issuer whether a subject currently holds an entitlement with a creator. STANDING REQUIRED: the caller must be either (a) the subject themselves, proving their DID per SPEC §5.0 (an atproto inter-service auth JWT signed by their own PDS, or an OAuth session with this issuer), or (b) a service listed in the creator's offer record authorizedServices, authenticated via atproto inter-service auth with lxm set to this NSID — a token bound to any other method is not standing for (b). All other callers receive NoStanding regardless of whether the subject or any entitlement exists — this endpoint must never function as an enumeration oracle for third parties.",
+      "description": "Ask an issuer whether a subject currently holds an entitlement with a creator, or owns one of their products. STANDING REQUIRED: the caller must be either (a) the subject themselves, proving their DID per SPEC §5.0 (an atproto inter-service auth JWT signed by their own PDS, or an OAuth session with this issuer), or (b) a service listed in the creator's offer record authorizedServices, authenticated via atproto inter-service auth with lxm set to this NSID — a token bound to any other method is not standing for (b). All other callers receive NoStanding regardless of whether the subject or any entitlement exists — this endpoint must never function as an enumeration oracle for third parties.",
       "parameters": {
         "type": "params",
         "required": ["subject", "creator"],
@@ -23,6 +23,11 @@
             "type": "string",
             "description": "Optional tier id. If omitted, reports whether any tier is held.",
             "maxLength": 64
+          },
+          "product": {
+            "type": "string",
+            "description": "Optional record key of a product (network.eurosky.payments.product) in the creator's repo. If given, reports whether the subject owns that product, and 'tier' is ignored. Ask the issuer the product names.",
+            "maxLength": 512
           }
         }
       },
@@ -41,7 +46,7 @@
             "expiresAt": {
               "type": "string",
               "format": "datetime",
-              "description": "End of the currently paid period. Present only when active."
+              "description": "End of the currently paid period. Present only when active, and never for a product, which is owned rather than paid through a period."
             }
           }
         }

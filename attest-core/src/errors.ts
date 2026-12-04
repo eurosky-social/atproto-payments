@@ -8,6 +8,7 @@ export type AttestErrorCode =
   | 'ISSUER_KID_MISMATCH'
   | 'ISSUER_NOT_AUTHORIZED'
   | 'OFFER_NOT_FOUND'
+  | 'PRODUCT_NOT_FOUND'
   | 'SUBJECT_MISMATCH'
   | 'INVALID_CLAIMS'
 

@@ -1,0 +1,123 @@
+{
+  "lexicon": 1,
+  "id": "network.eurosky.payments.product",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "Something a creator sells once: a deliverable that opens one or more spaces for good, a ticket, or a physical good. One record per product in the creator's repo, beside their offer, so a catalogue of hundreds can be listed a page at a time and changes one record at a time. A product that opens exactly one of the creator's own spaces is keyed by that space, '{spaceType}:{spaceKey}', so a client holding the space's address finds its product with one read; every other product uses a TID. Writing the record puts the product on sale with the issuer it names, which must be one of the creator's offer authorizedIssuers. That issuer's checkout reads the record, charges one of its live prices and decides whether it sells. This record is intentionally public: it is a shop window.",
+      "key": "any",
+      "record": {
+        "type": "object",
+        "required": [
+          "name",
+          "issuer",
+          "prices",
+          "createdAt"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Human-readable product name (e.g. 'Hidden courtyards of the old town').",
+            "maxLength": 1280,
+            "maxGraphemes": 128
+          },
+          "description": {
+            "type": "string",
+            "description": "What a buyer gets.",
+            "maxLength": 3000,
+            "maxGraphemes": 300
+          },
+          "kind": {
+            "type": "string",
+            "description": "What shape of thing this is, so an app knows which interface to render: a digital deliverable that opens its spaces for good, admission to an event (a redeemable ticket), or a physical good the creator must fulfil. Defaults to 'digital' when absent. An app that cannot complete a kind should not sell it.",
+            "knownValues": [
+              "digital",
+              "ticket",
+              "physical"
+            ]
+          },
+          "issuer": {
+            "type": "string",
+            "format": "did",
+            "description": "The issuer that sells this product and answers for it. Must be one of the creator's offer authorizedIssuers; an issuer refuses to sell a product that names another, and apps must not accept a credential for it from any other."
+          },
+          "spaces": {
+            "type": "array",
+            "description": "Spaces a purchase opens for good: at:space/{authority}/{spaceType}/{recordKey}, each one the creator's own; an issuer refuses a product that names a space of another account. A product keyed by a space names exactly that space. What a buyer may read is decided by each space's policy and the issuer, never by this list.",
+            "items": {
+              "type": "string",
+              "maxLength": 512
+            },
+            "maxLength": 50
+          },
+          "contentTypes": {
+            "type": "array",
+            "description": "Lexicon ids of the record types the product's spaces contain, so an app can decide whether it can render them before selling (the offer's gatedSpace.contentTypes rules apply). Advisory: absent means unknown, not empty.",
+            "items": {
+              "type": "string",
+              "format": "nsid"
+            },
+            "maxLength": 20
+          },
+          "prices": {
+            "type": "array",
+            "description": "One-off prices: 'period' absent or 'once'. At most one live price per currency. A price is withdrawn by archiving it and publishing its replacement, never by deleting it. A product with no unarchived price is not for sale.",
+            "items": {
+              "type": "ref",
+              "ref": "network.eurosky.payments.offer#price"
+            },
+            "minLength": 1,
+            "maxLength": 20
+          },
+          "image": {
+            "type": "blob",
+            "description": "A picture of the product for a shop window or checkout.",
+            "accept": [
+              "image/png",
+              "image/jpeg",
+              "image/webp"
+            ],
+            "maxSize": 1000000
+          },
+          "event": {
+            "type": "ref",
+            "ref": "#event",
+            "description": "When and where, for a ticket."
+          },
+          "archived": {
+            "type": "boolean",
+            "description": "True when this product is withdrawn from sale. Buyers keep what they bought, and the record stays so apps can still show what it was. Apps MUST NOT offer an archived product for purchase."
+          },
+          "archivedAt": {
+            "type": "string",
+            "format": "datetime"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "datetime"
+          }
+        }
+      }
+    },
+    "event": {
+      "type": "object",
+      "description": "The event a ticket admits to.",
+      "properties": {
+        "startsAt": {
+          "type": "string",
+          "format": "datetime"
+        },
+        "endsAt": {
+          "type": "string",
+          "format": "datetime"
+        },
+        "venue": {
+          "type": "string",
+          "description": "Where it takes place, as a ticket would print it.",
+          "maxLength": 2000,
+          "maxGraphemes": 200
+        }
+      }
+    }
+  }
+}

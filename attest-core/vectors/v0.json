@@ -1,5 +1,5 @@
 {
-  "description": "Interop vectors for the payment attestation draft spec. Verify each token with resolveVerificationMethod -> issuerDidKey and getOffer -> offer, at validation time verifyAt. Expected: OK or the listed error code.",
+  "description": "Interop vectors for the payment attestation draft spec. Verify each token with resolveVerificationMethod -> issuerDidKey, getOffer -> offer and getProduct -> product (absent means no record), at validation time verifyAt. Expected: OK or the listed error code.",
   "spec": "spec/SPEC.md v0.1",
   "issuer": "did:web:pay.example.com",
   "kid": "did:web:pay.example.com#payments_attest",
@@ -81,6 +81,145 @@
       },
       "verifyAt": "2026-08-01T12:00:00Z",
       "expected": "ISSUER_NOT_AUTHORIZED"
+    },
+    {
+      "name": "product-valid-es256k",
+      "token": "eyJ0eXAiOiJlbnQrand0IiwiYWxnIjoiRVMyNTZLIiwia2lkIjoiZGlkOndlYjpwYXkuZXhhbXBsZS5jb20jcGF5bWVudHNfYXR0ZXN0In0.eyJpc3MiOiJkaWQ6d2ViOnBheS5leGFtcGxlLmNvbSIsInN1YiI6ImRpZDpwbGM6YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwiY3R4Ijp7ImNyZWF0b3IiOiJkaWQ6cGxjOmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYiIsInByb2R1Y3QiOiJjb20uZXhhbXBsZS50b3VyOjNrZjJhN3hxemxrMmMifSwiaWF0IjoxNzg1NTQyNDAwLCJleHAiOjE3ODYxNDcyMDAsImp0aSI6InZlYy1wcm9kdWN0LTAwMDEifQ.VZjulsobCA307W6Tsu4NstI1411bLiyT4sQR7EysIR1d4qWkd4cjFDw_5eGitbk2dYdvD9H7IbDq1tQN7BmO_g",
+      "issuerDidKey": "did:key:zQ3shYXHmZKruerTKzMtx8XbJ3TBGkNnv9otx7vfBAvfXAPnF",
+      "offer": {
+        "tiers": [],
+        "authorizedIssuers": [
+          "did:web:pay.example.com"
+        ],
+        "createdAt": "2026-08-01T00:00:00.000Z"
+      },
+      "product": {
+        "name": "Hidden courtyards of the old town",
+        "issuer": "did:web:pay.example.com",
+        "spaces": [
+          "at:space/did:plc:bbbbbbbbbbbbbbbbbbbbbbbb/com.example.tour/3kf2a7xqzlk2c"
+        ],
+        "prices": [
+          {
+            "value": 500,
+            "currency": "EUR",
+            "period": "once"
+          }
+        ],
+        "createdAt": "2026-08-01T00:00:00.000Z"
+      },
+      "verifyAt": "2026-08-01T12:00:00Z",
+      "expected": "OK"
+    },
+    {
+      "name": "product-archived-still-owned",
+      "token": "eyJ0eXAiOiJlbnQrand0IiwiYWxnIjoiRVMyNTZLIiwia2lkIjoiZGlkOndlYjpwYXkuZXhhbXBsZS5jb20jcGF5bWVudHNfYXR0ZXN0In0.eyJpc3MiOiJkaWQ6d2ViOnBheS5leGFtcGxlLmNvbSIsInN1YiI6ImRpZDpwbGM6YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwiY3R4Ijp7ImNyZWF0b3IiOiJkaWQ6cGxjOmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYiIsInByb2R1Y3QiOiJjb20uZXhhbXBsZS50b3VyOjNrZjJhN3hxemxrMmMifSwiaWF0IjoxNzg1NTQyNDAwLCJleHAiOjE3ODYxNDcyMDAsImp0aSI6InZlYy1wcm9kdWN0LTAwMDIifQ.lQpFsMDYagUNkSbeuXC74gUXSB6OdFoSJBO-4YnRIC8A60EL0XxKxtOGe4mKZ6RYzoszXi-hQwQiXUH219agMA",
+      "issuerDidKey": "did:key:zQ3shYXHmZKruerTKzMtx8XbJ3TBGkNnv9otx7vfBAvfXAPnF",
+      "offer": {
+        "tiers": [],
+        "authorizedIssuers": [
+          "did:web:pay.example.com"
+        ],
+        "createdAt": "2026-08-01T00:00:00.000Z"
+      },
+      "product": {
+        "name": "Hidden courtyards of the old town",
+        "issuer": "did:web:pay.example.com",
+        "spaces": [
+          "at:space/did:plc:bbbbbbbbbbbbbbbbbbbbbbbb/com.example.tour/3kf2a7xqzlk2c"
+        ],
+        "prices": [
+          {
+            "value": 500,
+            "currency": "EUR",
+            "period": "once"
+          }
+        ],
+        "createdAt": "2026-08-01T00:00:00.000Z",
+        "archived": true,
+        "archivedAt": "2026-08-01T06:00:00.000Z"
+      },
+      "verifyAt": "2026-08-01T12:00:00Z",
+      "expected": "OK"
+    },
+    {
+      "name": "product-sold-by-another-issuer",
+      "token": "eyJ0eXAiOiJlbnQrand0IiwiYWxnIjoiRVMyNTZLIiwia2lkIjoiZGlkOndlYjpwYXkuZXhhbXBsZS5jb20jcGF5bWVudHNfYXR0ZXN0In0.eyJpc3MiOiJkaWQ6d2ViOnBheS5leGFtcGxlLmNvbSIsInN1YiI6ImRpZDpwbGM6YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwiY3R4Ijp7ImNyZWF0b3IiOiJkaWQ6cGxjOmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYiIsInByb2R1Y3QiOiJjb20uZXhhbXBsZS50b3VyOjNrZjJhN3hxemxrMmMifSwiaWF0IjoxNzg1NTQyNDAwLCJleHAiOjE3ODYxNDcyMDAsImp0aSI6InZlYy1wcm9kdWN0LTAwMDMifQ.0bnM1ewQQEnUW0zh_OMC84l4M7srtb38Jc82IlQ2k4gSLBQumaRfpO61KEYCoapE50mrKjbBpT9grxXodui8tQ",
+      "issuerDidKey": "did:key:zQ3shYXHmZKruerTKzMtx8XbJ3TBGkNnv9otx7vfBAvfXAPnF",
+      "offer": {
+        "tiers": [],
+        "authorizedIssuers": [
+          "did:web:pay.example.com",
+          "did:web:other-issuer.example"
+        ],
+        "createdAt": "2026-08-01T00:00:00.000Z"
+      },
+      "product": {
+        "name": "Hidden courtyards of the old town",
+        "issuer": "did:web:other-issuer.example",
+        "spaces": [
+          "at:space/did:plc:bbbbbbbbbbbbbbbbbbbbbbbb/com.example.tour/3kf2a7xqzlk2c"
+        ],
+        "prices": [
+          {
+            "value": 500,
+            "currency": "EUR",
+            "period": "once"
+          }
+        ],
+        "createdAt": "2026-08-01T00:00:00.000Z"
+      },
+      "verifyAt": "2026-08-01T12:00:00Z",
+      "expected": "ISSUER_NOT_AUTHORIZED"
+    },
+    {
+      "name": "product-not-found",
+      "token": "eyJ0eXAiOiJlbnQrand0IiwiYWxnIjoiRVMyNTZLIiwia2lkIjoiZGlkOndlYjpwYXkuZXhhbXBsZS5jb20jcGF5bWVudHNfYXR0ZXN0In0.eyJpc3MiOiJkaWQ6d2ViOnBheS5leGFtcGxlLmNvbSIsInN1YiI6ImRpZDpwbGM6YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwiY3R4Ijp7ImNyZWF0b3IiOiJkaWQ6cGxjOmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYiIsInByb2R1Y3QiOiJjb20uZXhhbXBsZS50b3VyOjNrZjJhN3hxemxrMmMifSwiaWF0IjoxNzg1NTQyNDAwLCJleHAiOjE3ODYxNDcyMDAsImp0aSI6InZlYy1wcm9kdWN0LTAwMDQifQ.TO5F6Ai8FCA9e_h7IrEgfbUtVljzJ31sF6qYXal9ebVPeFSmww2YMGYKTaTvR54zlw4Uz8csKLFjigMIvpJT6g",
+      "issuerDidKey": "did:key:zQ3shYXHmZKruerTKzMtx8XbJ3TBGkNnv9otx7vfBAvfXAPnF",
+      "offer": {
+        "tiers": [],
+        "authorizedIssuers": [
+          "did:web:pay.example.com"
+        ],
+        "createdAt": "2026-08-01T00:00:00.000Z"
+      },
+      "product": null,
+      "verifyAt": "2026-08-01T12:00:00Z",
+      "expected": "PRODUCT_NOT_FOUND"
+    },
+    {
+      "name": "ctx-tier-and-product",
+      "token": "eyJ0eXAiOiJlbnQrand0IiwiYWxnIjoiRVMyNTZLIiwia2lkIjoiZGlkOndlYjpwYXkuZXhhbXBsZS5jb20jcGF5bWVudHNfYXR0ZXN0In0.eyJpc3MiOiJkaWQ6d2ViOnBheS5leGFtcGxlLmNvbSIsInN1YiI6ImRpZDpwbGM6YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwiY3R4Ijp7ImNyZWF0b3IiOiJkaWQ6cGxjOmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYiIsInRpZXIiOiJnb2xkIiwicHJvZHVjdCI6ImNvbS5leGFtcGxlLnRvdXI6M2tmMmE3eHF6bGsyYyJ9LCJpYXQiOjE3ODU1NDI0MDAsImV4cCI6MTc4NjE0NzIwMCwianRpIjoidmVjLWN0eC1ib3RoLTAwMDEifQ.JY6Qa12lm_5so0r_ZS5Kwgo0QUXcWH2f-YqYyP7lJmIIbOiToBsrSDJJ5AkX12P6FcD_ptVve3yUwyTcMTr7uQ",
+      "issuerDidKey": "did:key:zQ3shYXHmZKruerTKzMtx8XbJ3TBGkNnv9otx7vfBAvfXAPnF",
+      "offer": {
+        "tiers": [
+          {
+            "id": "gold",
+            "name": "Gold"
+          }
+        ],
+        "authorizedIssuers": [
+          "did:web:pay.example.com"
+        ],
+        "createdAt": "2026-08-01T00:00:00.000Z"
+      },
+      "product": {
+        "name": "Hidden courtyards of the old town",
+        "issuer": "did:web:pay.example.com",
+        "spaces": [
+          "at:space/did:plc:bbbbbbbbbbbbbbbbbbbbbbbb/com.example.tour/3kf2a7xqzlk2c"
+        ],
+        "prices": [
+          {
+            "value": 500,
+            "currency": "EUR",
+            "period": "once"
+          }
+        ],
+        "createdAt": "2026-08-01T00:00:00.000Z"
+      },
+      "verifyAt": "2026-08-01T12:00:00Z",
+      "expected": "INVALID_CLAIMS"
     },
     {
       "name": "voucher-valid-es256k",

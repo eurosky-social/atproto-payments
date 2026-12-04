@@ -1,15 +1,33 @@
-/** What an entitlement grants access to. SPEC §1, §3.1. */
-export interface EntitlementContext {
+/** What a membership card grants: a tier of the creator's offer. SPEC §3.1. */
+export interface MembershipContext {
   /** DID of the creator the entitlement is with. */
   creator: string
   /** Tier id from the creator's offer record. */
   tier: string
+  product?: never
   /**
    * Space a tier unlocks (`at:space/{spaceDid}/{spaceType}/{skey}`).
    * Reserved for the Spaces integration (SPEC §10); absent in v1 credentials.
    */
   space?: string
 }
+
+/** What a product card grants: one product the supporter owns. SPEC §2.4, §3.1. */
+export interface ProductContext {
+  /** DID of the creator whose repo holds the product record. */
+  creator: string
+  /** The product's record key in the creator's repo. */
+  product: string
+  tier?: never
+  /** Reserved for the Spaces integration (SPEC §10); absent in v1 credentials. */
+  space?: string
+}
+
+/**
+ * What an entitlement grants access to: exactly one of a tier and a product.
+ * SPEC §1, §3.1.
+ */
+export type EntitlementContext = MembershipContext | ProductContext
 
 /** Claims of an entitlement credential (`ent+jwt`). SPEC §3.1. */
 export interface EntitlementClaims {
@@ -20,7 +38,7 @@ export interface EntitlementClaims {
   ctx: EntitlementContext
   /** Issued-at, Unix seconds. */
   iat: number
-  /** Expiry, Unix seconds. ≤ iat + 7 days AND ≤ end of paid period. */
+  /** Expiry, Unix seconds. ≤ iat + 7 days AND ≤ end of paid period; a product's ≤ iat + 7 days. */
   exp: number
   /** Unique token id. */
   jti: string
@@ -141,6 +159,51 @@ export interface OfferRecord {
   createdAt: string
 }
 
+/** What shape of thing a product is, so an app picks an interface. SPEC §2.4. */
+export type ProductKind = 'digital' | 'ticket' | 'physical'
+
+/** The event a ticket admits to. */
+export interface ProductEvent {
+  startsAt?: string
+  endsAt?: string
+  /** Where it takes place, as a ticket would print it. */
+  venue?: string
+}
+
+/** A blob reference as a record carries it. */
+export interface BlobRef {
+  $type?: 'blob'
+  ref: unknown
+  mimeType: string
+  size: number
+}
+
+/**
+ * Something a creator sells once (`…payments.product`): one record per
+ * product in the creator's repo, beside their offer (SPEC §2.4).
+ */
+export interface ProductRecord {
+  $type?: string
+  name: string
+  description?: string
+  /** Absent means `digital` (SPEC §2.4). */
+  kind?: ProductKind
+  /** The issuer that sells it. Must be in the creator's `authorizedIssuers`. */
+  issuer: string
+  /** Spaces a purchase opens for good (`at:space/{authority}/{spaceType}/{skey}`). */
+  spaces?: string[]
+  /** Lexicon ids the product's spaces hold. Advisory, as for gated spaces (SPEC §2.1). */
+  contentTypes?: string[]
+  /** One-off prices: `period` absent or `once`, at most one live price per currency. */
+  prices: OfferPrice[]
+  image?: BlobRef
+  event?: ProductEvent
+  /** Withdrawn from sale. Buyers keep what they bought (SPEC §2.4). */
+  archived?: boolean
+  archivedAt?: string
+  createdAt: string
+}
+
 export interface ResolveOptions {
   /**
    * Bypass any cache and fetch fresh. The verifier sets this when retrying
@@ -163,6 +226,12 @@ export interface VerifierDeps {
   resolveVerificationMethod(did: string, kid: string, opts?: ResolveOptions): Promise<string>
   /** Fetch a creator's offer record, or null if they have none. */
   getOffer(creatorDid: string, opts?: ResolveOptions): Promise<OfferRecord | null>
+  /**
+   * Fetch the product record under `rkey` in a creator's repo, or null if
+   * there is none. Called only for product cards (SPEC §6 step 6); a verifier
+   * that never honours products may answer null, and then rejects them.
+   */
+  getProduct(creatorDid: string, rkey: string, opts?: ResolveOptions): Promise<ProductRecord | null>
   /** Clock override for tests. Defaults to `() => new Date()`. */
   now?: () => Date
   /** Clock-skew tolerance in seconds. Defaults to 300 (SPEC §6.2). */

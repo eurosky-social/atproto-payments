@@ -4,6 +4,7 @@ import {
   assertSubjectBinding,
   verifyEntitlementCredential,
   verifyVoucher,
+  type ProductRecord,
   type VerifierDeps,
 } from '@atproto-payments/attest-core'
 import { createIdentity, createMockIssuer, type MockIssuer } from '../src/index.js'
@@ -52,6 +53,7 @@ const verifierDeps = (): VerifierDeps => ({
     authorizedIssuers: [issuer.identity.did],
     createdAt: '2026-08-01T00:00:00.000Z',
   }),
+  getProduct: async () => null,
 })
 
 beforeAll(async () => {
@@ -66,7 +68,7 @@ beforeAll(async () => {
   authorityKey = await Secp256k1Keypair.create()
   issuer.registerService(FEEDGEN, feedgenKey.did())
   issuer.registerService(BEN, authorityKey.did()) // Ben's DID is also his space's authority
-  issuer.registerOffer(BEN, { authorizedServices: [FEEDGEN] })
+  issuer.registerOffer(BEN, { authorizedServices: [FEEDGEN], authorizedIssuers: [issuer.identity.did] })
 })
 
 afterAll(() => {
@@ -264,5 +266,169 @@ describe('admin voucher', () => {
     const { body } = await post('/admin/voucher', { subject: ANNA, creator: BEN, tierName: 'Gold' })
     const claims = await verifyVoucher(body.token, { supporter: ANNA, creator: BEN }, verifierDeps())
     expect(claims.tn).toBe('Gold')
+  })
+})
+
+describe('products (SPEC §2.4): sold once, owned for good', () => {
+  const ERIN = 'did:plc:eeeeeeeeeeeeeeeeeeeeeeee'
+  const FRANK = 'did:plc:ffffffffffffffffffffffff'
+  const CAROL = 'did:plc:cccccccccccccccccccccccc'
+  const TOUR_SPACE = `at:space/${BEN}/com.example.tour/3kf2a7xqzlk2c`
+  const TOUR = 'com.example.tour:3kf2a7xqzlk2c'
+  const CAROL_SPACE = `at:space/${CAROL}/com.example.tour/3kf2a7xqzlk2c`
+  const LXM = 'com.atproto.managedspace.checkAccess'
+  const CREDS = '/xrpc/network.eurosky.payments.getCredentials'
+  let erinToken: string
+  let carolKey: Secp256k1Keypair
+
+  const tour = (over: Partial<ProductRecord> = {}): ProductRecord => ({
+    name: 'Hidden courtyards of the old town',
+    issuer: issuer.identity.did,
+    spaces: [TOUR_SPACE],
+    prices: [{ value: 500, currency: 'EUR', period: 'once' }],
+    createdAt: '2026-12-04T00:00:00.000Z',
+    ...over,
+  })
+  /** A ticket: no space, so it takes a TID key. */
+  const ticket = (): ProductRecord => tour({ spaces: undefined, kind: 'ticket' })
+  const buy = (product: string, record: ProductRecord, subject = ERIN, creator = BEN) =>
+    post('/admin/purchases', { subject, creator, product, record, cid: 'bafyreiexampleversion' })
+  const depsFor = (record: ProductRecord | null): VerifierDeps => ({
+    ...verifierDeps(),
+    getProduct: async () => record,
+  })
+  const check = (subject: string, product: string, token: string) =>
+    get(
+      `/xrpc/network.eurosky.payments.checkEntitlement?subject=${subject}&creator=${BEN}&product=${encodeURIComponent(product)}`,
+      token,
+    )
+  const access = async (space: string, repo: string, key = authorityKey, authority = BEN) =>
+    get(
+      `/xrpc/${LXM}?space=${encodeURIComponent(space)}&repo=${repo}`,
+      await serviceJwt(key, authority, issuer.identity.did, LXM),
+    )
+
+  beforeAll(async () => {
+    erinToken = issuer.createSession(ERIN)
+    carolKey = await Secp256k1Keypair.create()
+    issuer.registerService(CAROL, carolKey.did())
+  })
+
+  it('sells a product and hands the buyer a card that verifies with attest-core', async () => {
+    const bought = await buy(TOUR, tour())
+    expect(bought.status).toBe(200)
+    expect(bought.body.purchase).toMatchObject({ product: TOUR, spaces: [TOUR_SPACE], cid: 'bafyreiexampleversion' })
+
+    const { status, body } = await get(CREDS, erinToken)
+    expect(status).toBe(200)
+    expect(body.credentials).toEqual([])
+    expect(body.productCredentials).toHaveLength(1)
+    expect(body.productCredentials[0]).toMatchObject({ creator: BEN, product: TOUR })
+    expect(body.cursor).toBeUndefined()
+
+    const claims = await verifyEntitlementCredential(body.productCredentials[0].token, depsFor(tour()))
+    expect(claims.ctx).toEqual({ creator: BEN, product: TOUR })
+    expect(claims.exp - claims.iat).toBe(7 * 24 * 3600)
+    expect(body.productCredentials[0].expiresAt).toBe(new Date(claims.exp * 1000).toISOString())
+    expect(() => assertSubjectBinding(claims, ERIN)).not.toThrow()
+  })
+
+  it('answers checkEntitlement about a product: owned, with no tier and no expiry', async () => {
+    expect((await check(ERIN, TOUR, erinToken)).body).toEqual({ active: true })
+    expect((await check(ERIN, 'com.example.tour:other', erinToken)).body).toEqual({ active: false })
+
+    const feedgen = await serviceJwt(feedgenKey, FEEDGEN, issuer.identity.did, 'network.eurosky.payments.checkEntitlement')
+    expect((await check(ERIN, TOUR, feedgen)).body).toEqual({ active: true })
+
+    const stranger = await check(ERIN, TOUR, issuer.createSession('did:plc:gggggggggggggggggggggggg'))
+    expect(stranger.status).toBe(400)
+    expect(stranger.body.error).toBe('NoStanding')
+
+    const malformed = await check(ERIN, 'not a key', erinToken)
+    expect(malformed.status).toBe(400)
+  })
+
+  it('opens the space the bought version named, for the buyer only', async () => {
+    expect((await access(TOUR_SPACE, ERIN)).body).toEqual({ read: true, write: false })
+    // Anna subscribes to Ben, but the tour space is sold, not mapped to a tier.
+    expect((await access(TOUR_SPACE, ANNA)).body).toEqual({ read: false, write: false })
+  })
+
+  // Carol's space is managed by the same issuer, and its policy names the
+  // issuer, not Ben: a product of Ben's must not sell her space.
+  it("refuses a product naming another account's space, and never opens one", async () => {
+    const bundle = tour({ spaces: [TOUR_SPACE, CAROL_SPACE] })
+    const refused = await buy('3kf2a7xqzlk2a', bundle, FRANK)
+    expect(refused.status).toBe(400)
+    expect(refused.body.error).toBe('ProductRefused')
+
+    // Even a purchase that named it: Carol's space answers from Carol's products only.
+    const HANS = 'did:plc:hhhhhhhhhhhhhhhhhhhhhhhh'
+    issuer.ledger.buy({ subject: HANS, creator: BEN, product: '3kf2a7xqzlk2h', spaces: [CAROL_SPACE] })
+    expect((await access(CAROL_SPACE, HANS, carolKey, CAROL)).body).toEqual({ read: false, write: false })
+
+    expect((await buy('3kf2a7xqzlk2a', ticket(), FRANK)).status).toBe(200)
+  })
+
+  it('pages product cards and repeats memberships on every page', async () => {
+    await post('/admin/entitlements', { subject: FRANK, creator: BEN, tier: 'gold' })
+    for (const key of ['3kf2a7xqzlk2b', '3kf2a7xqzlk2c', '3kf2a7xqzlk2d', '3kf2a7xqzlk2e']) {
+      expect((await buy(key, ticket(), FRANK)).status).toBe(200)
+    }
+    const frankToken = issuer.createSession(FRANK)
+    const seen: string[] = []
+    const sizes: number[] = []
+    let cursor: string | undefined
+    do {
+      const { status, body } = await get(`${CREDS}?limit=2${cursor ? `&cursor=${cursor}` : ''}`, frankToken)
+      expect(status).toBe(200)
+      expect(body.credentials).toHaveLength(1)
+      sizes.push(body.productCredentials.length)
+      seen.push(...body.productCredentials.map((c: { product: string }) => c.product))
+      cursor = body.cursor
+    } while (cursor)
+    expect(sizes).toEqual([2, 2, 1])
+    expect(seen).toEqual(['3kf2a7xqzlk2a', '3kf2a7xqzlk2b', '3kf2a7xqzlk2c', '3kf2a7xqzlk2d', '3kf2a7xqzlk2e'])
+  })
+
+  it('refuses a page size outside 1–500 and a cursor it never gave out', async () => {
+    for (const q of ['limit=0', 'limit=501', 'limit=two', 'cursor=abc', 'cursor=0']) {
+      expect((await get(`${CREDS}?${q}`, erinToken)).status).toBe(400)
+    }
+    expect((await get(`${CREDS}?limit=500`, erinToken)).status).toBe(200)
+  })
+
+  it('refuses what SPEC §2.4 says it must not sell', async () => {
+    const refused = [
+      await buy(TOUR, tour({ issuer: 'did:web:other-issuer.example' })),
+      await buy(TOUR, tour({ archived: true })),
+      await buy('3kf2a7xqzlk2f', tour()), // keyed by a TID although it opens one of Ben's spaces
+      await buy(TOUR, tour({ prices: [{ value: 500, currency: 'EUR', period: 'month' }] })),
+      await buy('3kf2a7xqzlk2g', ticket(), ERIN, CAROL), // Carol has published no offer naming us
+    ]
+    for (const r of refused) {
+      expect(r.status).toBe(400)
+      expect(r.body.error).toBe('ProductRefused')
+    }
+    issuer.registerOffer(CAROL, { authorizedIssuers: ['did:web:other-issuer.example'] })
+    expect((await buy('3kf2a7xqzlk2g', ticket(), ERIN, CAROL)).body.error).toBe('ProductRefused')
+  })
+
+  it('a refund ends the purchase: no more cards, checks and the space close', async () => {
+    expect((await post('/admin/refund', { subject: ERIN, creator: BEN, product: TOUR })).status).toBe(200)
+    expect((await get(CREDS, erinToken)).body.productCredentials).toEqual([])
+    expect((await check(ERIN, TOUR, erinToken)).body).toEqual({ active: false })
+    expect((await access(TOUR_SPACE, ERIN)).body.read).toBe(false)
+  })
+
+  it('a chargeback on one product leaves the buyer\'s others alone', async () => {
+    const frankToken = issuer.createSession(FRANK)
+    const res = await post('/admin/chargeback', { subject: FRANK, creator: BEN, product: '3kf2a7xqzlk2b' })
+    expect(res.status).toBe(200)
+    const { body } = await get(CREDS, frankToken)
+    expect(body.productCredentials.map((c: { product: string }) => c.product)).toEqual([
+      '3kf2a7xqzlk2a', '3kf2a7xqzlk2c', '3kf2a7xqzlk2d', '3kf2a7xqzlk2e',
+    ])
+    expect(body.credentials).toHaveLength(1) // his membership is untouched
   })
 })
