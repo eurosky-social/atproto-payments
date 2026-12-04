@@ -5,6 +5,7 @@
  */
 import { AtpAgent } from '@atproto/api'
 import { P256Keypair } from '@atproto/crypto'
+import { jsonToLex } from '@atproto/lex-json'
 import { RECORD_MAC_PROFILE, createSpaceSigHeaders, encapsulate, formatMacRequest, verifyRecord } from '@atproto/space'
 
 /** The branded DID string `@atproto/space` takes. */
@@ -165,7 +166,10 @@ export const readGatedRecord = async (
   if (!res.ok) throw new Error(`getRecord failed: ${JSON.stringify(body)}`)
 
   const uri = `${opts.space}/${opts.repo}/${opts.collection}/${opts.rkey}`
-  const record = body as { uri: string; cid: string; value: never }
+  // The value is checked against its CID by encoding it to CBOR, so it must be
+  // the data model, not its JSON form: a record carrying a blob has its CID as
+  // a `$link` object in JSON, which encodes to a different CID.
+  const record = { ...(body as { uri: string; cid: string }), value: jsonToLex(body.value as never) as never }
   try {
     // Throws, rather than answering false, since the 2026-11-12 release.
     await verifyRecord(record, { ...encapsulation, headers: res.headers, uri: uri as never })
