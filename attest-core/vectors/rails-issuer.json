@@ -1,9 +1,9 @@
 {
-  "description": "An entitlement credential minted by a Rails implementation of this spec, with the public key from its DID document. Verify with attest-core: resolveVerificationMethod -> issuerDidKey, getOffer -> offer, at verifyAt.",
-  "spec": "spec/SPEC.md §3",
-  "mintedAt": "2026-09-13T17:43:29Z",
-  "token": "eyJ0eXAiOiJlbnQrand0IiwiYWxnIjoiRVMyNTZLIiwia2lkIjoiZGlkOndlYjpwYXkuZXhhbXBsZS5jb20jcGF5bWVudHNfYXR0ZXN0In0.eyJpc3MiOiJkaWQ6d2ViOnBheS5leGFtcGxlLmNvbSIsInN1YiI6ImRpZDpwbGM6YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwiY3R4Ijp7ImNyZWF0b3IiOiJkaWQ6cGxjOmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYiIsInRpZXIiOiJnb2xkIn0sImlhdCI6MTc4OTMyMTQwOSwiZXhwIjoxNzg5OTI2MjA5LCJqdGkiOiIwZTFkYjQ1YTgwNWNlNjUyZDFiOGMxMmJiMGEyODgxZiJ9.ESA63wqw_8LUKV7Zf6WRodMSo1EspPsdd4kslNl8ackgWS04JJBr4xF9YfN_qu1PnoRcYLUJydlR9dPXT6G77A",
-  "issuerDidKey": "did:key:zQ3shV3oKDEidcGAXfCso25iemtinRwtVMrdDxrKcN4g62aiL",
+  "description": "Entitlement credentials minted by a Rails implementation of this spec, a tier's (token) and a product's (productToken), with the public key from its DID document. Verify with attest-core: resolveVerificationMethod -> issuerDidKey, getOffer -> offer, getProduct(creator, product.key) -> product.record, at verifyAt.",
+  "spec": "spec/SPEC.md §2.4, §3",
+  "mintedAt": "2026-12-04T15:30:29Z",
+  "token": "eyJ0eXAiOiJlbnQrand0IiwiYWxnIjoiRVMyNTZLIiwia2lkIjoiZGlkOndlYjpwYXkuZXhhbXBsZS5jb20jcGF5bWVudHNfYXR0ZXN0In0.eyJpc3MiOiJkaWQ6d2ViOnBheS5leGFtcGxlLmNvbSIsInN1YiI6ImRpZDpwbGM6YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwiY3R4Ijp7ImNyZWF0b3IiOiJkaWQ6cGxjOmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYiIsInRpZXIiOiJnb2xkIn0sImlhdCI6MTc5NjM5ODIyOCwiZXhwIjoxNzk3MDAzMDI4LCJqdGkiOiIzZmZkYzM0N2NhYzAyOGU5YWMzMjdlNjg5ZGY2ZmVjOSJ9.LN7wzD0omu-JbA1J6yAQqQ-mmOhKW81nMiDu9O6SwzUNR4rg3DYnDk8dfAxx1KIAXXJn-tdpqQXi8O2grim4kw",
+  "issuerDidKey": "did:key:zQ3shbW1Hujqq3GUkGeQ6ejGYjUyfv9jLDMDQaPwnpJm8u9Kh",
   "kid": "did:web:pay.example.com#payments_attest",
   "subject": "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa",
   "offer": {
@@ -16,7 +16,26 @@
     "authorizedIssuers": [
       "did:web:pay.example.com"
     ],
-    "createdAt": "2026-09-13T17:43:29.886Z"
+    "createdAt": "2026-12-04T15:30:29.007Z"
   },
-  "verifyAt": "2026-09-13T18:43:29Z"
+  "productToken": "eyJ0eXAiOiJlbnQrand0IiwiYWxnIjoiRVMyNTZLIiwia2lkIjoiZGlkOndlYjpwYXkuZXhhbXBsZS5jb20jcGF5bWVudHNfYXR0ZXN0In0.eyJpc3MiOiJkaWQ6d2ViOnBheS5leGFtcGxlLmNvbSIsInN1YiI6ImRpZDpwbGM6YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwiY3R4Ijp7ImNyZWF0b3IiOiJkaWQ6cGxjOmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYiIsInByb2R1Y3QiOiJjb20uZXhhbXBsZS5jb3Vyc2U6M2tmMmE3eHF6bGsyYyJ9LCJpYXQiOjE3OTYzOTgyMjksImV4cCI6MTc5NzAwMzAyOSwianRpIjoiYWU4YTE4YjMxY2FmMjI2MWFkZGY3ZDg5NWNhZGUxMTYifQ.T_tC1SL1zoNA9ZddPNkF4Ew-IDiXCePytks8CMwsUXMdw8QFyn00vV9F4NYZpO9LbGBA1LT1GE6FF6_Wt9i0yw",
+  "product": {
+    "key": "com.example.course:3kf2a7xqzlk2c",
+    "record": {
+      "name": "Hidden courtyards, a walking course",
+      "issuer": "did:web:pay.example.com",
+      "spaces": [
+        "at:space/did:plc:bbbbbbbbbbbbbbbbbbbbbbbb/com.example.course/3kf2a7xqzlk2c"
+      ],
+      "prices": [
+        {
+          "value": 1200,
+          "currency": "EUR",
+          "period": "once"
+        }
+      ],
+      "createdAt": "2026-12-04T15:30:29.007Z"
+    }
+  },
+  "verifyAt": "2026-12-04T16:30:29Z"
 }

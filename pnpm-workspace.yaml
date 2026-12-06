@@ -65,6 +65,6 @@ minimumReleaseAgeExclude:
 # No `overrides` since the 2026-11-24 snapshot: the alpha packages now depend
 # on each other at exact versions, so the @atproto/lex* family no longer needs
 # pinning here (the pilot runs end to end without them, 2026-12-03). Keep one
-# exact snapshot string in pilot/package.json and atmopay-client/package.json,
+# exact snapshot string in pilot/package.json,
 # never the floating `alpha` tag: a tag re-resolves only what the lockfile does
 # not already hold, and a mixed tree once killed the pilot at startup.

@@ -15,23 +15,23 @@ import {
 import type { AppShare, GatedSpace, OfferRecord } from '../src/types.js'
 
 const PHOTOS: GatedSpace = {
-  space: 'at:space/did:plc:creator/blue.flashes.gallery/3k2',
+  space: 'at:space/did:plc:creator/com.example.gallery/3k2',
   name: 'Photos',
-  contentTypes: ['blue.flashes.photo', 'app.bsky.feed.post'],
+  contentTypes: ['com.example.photo', 'app.bsky.feed.post'],
 }
 
 describe('coverage (SPEC §2.1)', () => {
   it('is 1 when the app renders everything declared', () => {
-    const c = coverageFor(PHOTOS, ['blue.flashes.photo', 'app.bsky.feed.post', 'extra.type'])
+    const c = coverageFor(PHOTOS, ['com.example.photo', 'app.bsky.feed.post', 'extra.type'])
     expect(c.ratio).toBe(1)
     expect(c.missing).toEqual([])
     expect(c.undeclared).toBe(false)
   })
 
   it('is partial when the app renders some of it', () => {
-    const c = coverageFor(PHOTOS, ['blue.flashes.photo'])
+    const c = coverageFor(PHOTOS, ['com.example.photo'])
     expect(c.ratio).toBe(0.5)
-    expect(c.covered).toEqual(['blue.flashes.photo'])
+    expect(c.covered).toEqual(['com.example.photo'])
     expect(c.missing).toEqual(['app.bsky.feed.post'])
   })
 
@@ -53,12 +53,12 @@ describe('coverage (SPEC §2.1)', () => {
   })
 
   it('withholds the offer only at coverage 0', () => {
-    expect(shouldOffer(PHOTOS, ['blue.flashes.photo'])).toBe(true)
+    expect(shouldOffer(PHOTOS, ['com.example.photo'])).toBe(true)
     expect(shouldOffer(PHOTOS, ['pub.leaflet.document'])).toBe(false)
   })
 
   it('requires disclosure exactly on partial coverage', () => {
-    expect(requiresCoverageDisclosure(PHOTOS, ['blue.flashes.photo'])).toBe(true)
+    expect(requiresCoverageDisclosure(PHOTOS, ['com.example.photo'])).toBe(true)
     expect(requiresCoverageDisclosure(PHOTOS, PHOTOS.contentTypes!)).toBe(false)
     expect(requiresCoverageDisclosure(PHOTOS, [])).toBe(false)
   })
